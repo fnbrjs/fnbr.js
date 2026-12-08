@@ -61,7 +61,17 @@ class EOSAuthSession extends AuthSession<AuthSessionType.EOS> {
     });
   }
 
-  public async refresh() {
+  private refreshPromise?: Promise<void>;
+
+  public refresh(): Promise<void> {
+    this.refreshPromise ??= this.doRefresh().finally(() => {
+      this.refreshPromise = undefined;
+    });
+
+    return this.refreshPromise;
+  }
+
+  private async doRefresh() {
     const lifecycle = this.client.auth.lifecycle;
     this.refreshLock.lock();
 

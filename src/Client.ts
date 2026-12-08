@@ -641,7 +641,7 @@ class Client extends EventEmitter {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   public setTimeout(fn: (...args: any) => any, delay: number, ...args: any) {
     const timeout = setTimeout(() => {
-      fn(args);
+      fn(...args);
       this.timeouts.delete(timeout);
     }, delay);
     this.timeouts.add(timeout);

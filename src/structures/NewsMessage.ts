@@ -41,7 +41,7 @@ class NewsMessage extends Base {
   /**
    * The news message's tile image
    */
-  public tileImage: Image;
+  public tileImage?: Image;
 
   /**
    * The news message's playlist
@@ -73,7 +73,7 @@ class NewsMessage extends Base {
     this.entryType = newsData.entryType;
     this.buttonTextOverride = newsData.buttonTextOverride;
     this.tabTitleOverride = newsData.tabTitleOverride;
-    this.tileImage = new Image(this.client, newsData.tileImage?.[0]);
+    this.tileImage = newsData.tileImage?.[0] ? new Image(this.client, newsData.tileImage[0]) : undefined;
 
     this.playlist = newsData.playlistId ? {
       id: newsData.playlistId,

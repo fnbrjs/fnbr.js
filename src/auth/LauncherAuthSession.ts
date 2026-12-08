@@ -70,7 +70,17 @@ class LauncherAuthSession extends AuthSession<AuthSessionType.Launcher> {
     });
   }
 
-  public async refresh() {
+  private refreshPromise?: Promise<void>;
+
+  public refresh(): Promise<void> {
+    this.refreshPromise ??= this.doRefresh().finally(() => {
+      this.refreshPromise = undefined;
+    });
+
+    return this.refreshPromise;
+  }
+
+  private async doRefresh() {
     const lifecycle = this.client.auth.lifecycle;
     this.refreshLock.lock();
 
@@ -103,7 +113,7 @@ class LauncherAuthSession extends AuthSession<AuthSessionType.Launcher> {
         clientId: this.clientId,
         displayName: this.displayName,
         expiresAt: this.refreshTokenExpiresAt.toISOString(),
-        expiresIn: this.refreshTokenExpiresAt.getTime() - Date.now(),
+        expiresIn: Math.round((this.refreshTokenExpiresAt.getTime() - Date.now()) / 1000),
         token: this.refreshToken,
       });
 

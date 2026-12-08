@@ -468,6 +468,8 @@ class STOMP extends Base {
     if (typeof rawParty === 'string') {
       const partyData = FriendPresence.parsePropsValue<FortnitePartyPresenceData>(rawParty);
       friend.party = new PresenceParty(this.client, partyData);
+    } else {
+      friend.party = undefined;
     }
 
     this.client.emit('friend:presence', before, after);
@@ -498,7 +500,7 @@ class STOMP extends Base {
       this.client.partyLock.lock();
       try {
         if (this.client.config.disablePartyService) return undefined;
-        return transition();
+        return await transition();
       } finally {
         this.client.partyLock.unlock();
       }
@@ -568,13 +570,13 @@ class STOMP extends Base {
       party.members.delete(member.id);
 
       await this.client.initParty(this.client.config.createParty, false);
-      if (!this.client.party) await this.client.setStatus();
+      const currentParty = this.client.party;
+      if (!currentParty) await this.client.setStatus();
       this.client.emit(event, member);
 
-      if (
-        party.me?.isLeader && payload.account_id !== this.client.user.self!.id
-        && party.id === this.client.party?.id
-      ) await party.refreshSquadAssignments();
+      if (currentParty?.me?.isLeader && payload.account_id !== this.client.user.self!.id) {
+        await currentParty.refreshSquadAssignments();
+      }
     });
   }
 
@@ -617,17 +619,17 @@ class STOMP extends Base {
       party.members.delete(member.id);
 
       await this.client.initParty(this.client.config.createParty, false);
-      if (!this.client.party) {
+      const currentParty = this.client.party;
+      if (!currentParty) {
         await this.client.setStatus();
         return;
       }
 
       this.client.emit('party:member:kicked', member);
 
-      if (
-        party.me?.isLeader && payload.account_id !== this.client.user.self!.id
-        && party.id === this.client.party?.id
-      ) await party.refreshSquadAssignments();
+      if (currentParty.me?.isLeader && payload.account_id !== this.client.user.self!.id) {
+        await currentParty.refreshSquadAssignments();
+      }
     });
   }
 

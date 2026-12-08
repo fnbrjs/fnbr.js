@@ -6,6 +6,7 @@ import UserNotFoundError from '../exceptions/UserNotFoundError';
 import DuplicateFriendshipError from '../exceptions/DuplicateFriendshipError';
 import FriendshipRequestAlreadySentError from '../exceptions/FriendshipRequestAlreadySentError';
 import InviteeFriendshipsLimitExceededError from '../exceptions/InviteeFriendshipsLimitExceededError';
+import InviterFriendshipsLimitExceededError from '../exceptions/InviterFriendshipsLimitExceededError';
 import InviteeFriendshipRequestLimitExceededError from '../exceptions/InviteeFriendshipRequestLimitExceededError';
 import InviteeFriendshipSettingsError from '../exceptions/InviteeFriendshipSettingsError';
 import OfferNotFoundError from '../exceptions/OfferNotFoundError';
@@ -88,7 +89,7 @@ class FriendManager extends Base {
           case 'errors.com.epicgames.friends.friend_request_already_sent':
             throw new FriendshipRequestAlreadySentError(friend);
           case 'errors.com.epicgames.friends.inviter_friendships_limit_exceeded':
-            throw new InviteeFriendshipsLimitExceededError(friend);
+            throw new InviterFriendshipsLimitExceededError(friend);
           case 'errors.com.epicgames.friends.invitee_friendships_limit_exceeded':
             throw new InviteeFriendshipsLimitExceededError(friend);
           case 'errors.com.epicgames.friends.incoming_friendships_limit_exceeded':

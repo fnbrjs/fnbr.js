@@ -12,6 +12,12 @@ class AsyncLock {
    * The lock promise
    */
   private lockPromise?: LockPromise;
+
+  /**
+   * Lock requests waiting for the current holder to release
+   */
+  private queue: LockPromise[] = [];
+
   constructor() {
     this.lockPromise = undefined;
   }
@@ -39,7 +45,9 @@ class AsyncLock {
       resolve = res;
     });
 
-    this.lockPromise = { promise, resolve };
+    const lock = { promise, resolve };
+    if (this.lockPromise) this.queue.push(lock);
+    else this.lockPromise = lock;
   }
 
   /**
@@ -47,7 +55,7 @@ class AsyncLock {
    */
   public unlock() {
     this.lockPromise?.resolve();
-    this.lockPromise = undefined;
+    this.lockPromise = this.queue.shift();
   }
 }
 

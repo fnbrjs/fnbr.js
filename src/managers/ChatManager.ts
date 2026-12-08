@@ -35,6 +35,11 @@ class ChatManager extends Base {
   private publicKeyData?: PublicKeyData;
 
   /**
+   * In-flight message signing setup, shared by concurrent callers
+   */
+  private signingSetup?: Promise<void>;
+
+  /**
    * Whether the keypair for message signing exists
    */
   public get keypairExists() {
@@ -151,6 +156,14 @@ class ChatManager extends Base {
    * Ensures that message signing is possible
    */
   public async ensureMessageSigning() {
+    this.signingSetup ??= this.setupMessageSigning().finally(() => {
+      this.signingSetup = undefined;
+    });
+
+    return this.signingSetup;
+  }
+
+  private async setupMessageSigning() {
     if (!this.keypairExists) {
       await this.generateKeypair();
     }

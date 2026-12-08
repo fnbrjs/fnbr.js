@@ -115,8 +115,8 @@ class HTTP extends Base {
           && (errResponse.status === 429 || errResponseData?.errorCode === 'errors.com.epicgames.common.throttled')
         ) {
           const retryString = errResponse.headers['retry-after']
-            || errResponseData?.messageVars[0]
-            || errResponseData?.errorMessage.match(/(?<=in )\d+(?= second)/)?.[0];
+            || errResponseData?.messageVars?.[0]
+            || errResponseData?.errorMessage?.match(/(?<=in )\d+(?= second)/)?.[0];
           const retryAfter = parseInt(retryString, 10);
           if (!Number.isNaN(retryAfter)) {
             let decision = retryDecision?.() ?? RetryDecision.Retry;
@@ -168,13 +168,16 @@ class HTTP extends Base {
       await authSession.refreshLock.wait();
     }
 
+    const authSession = auth ? this.client.auth.sessions.get(auth) : undefined;
+    if (auth && !authSession) throw new AuthenticationMissingError(auth);
+
     try {
       return await this.request<T>({
         ...config,
         ...auth && {
           headers: {
             ...config.headers,
-            Authorization: `bearer ${this.client.auth.sessions.get(auth)!.accessToken}`,
+            Authorization: `bearer ${authSession!.accessToken}`,
           },
         },
       }, retryDecision);
@@ -182,7 +185,7 @@ class HTTP extends Base {
       if (axios.isAxiosError<EpicgamesAPIErrorData>(err)) {
         const errorData = err.response?.data;
         if (authRetries === 0 && auth && errorData && invalidTokenCodes.includes(errorData.errorCode)) {
-          await this.client.auth.sessions.get(auth)!.refresh();
+          await authSession!.refresh();
 
           return this.epicgamesRequest<T>(config, auth, retryDecision, authRetries + 1);
         }

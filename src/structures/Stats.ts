@@ -50,8 +50,8 @@ class Stats extends Base {
     this.data = data;
 
     this.user = user;
-    this.startTime = new Date(data.startTime / 1000);
-    this.endTime = new Date(data.endTime / 1000);
+    this.startTime = new Date(data.startTime * 1000);
+    this.endTime = new Date(data.endTime * 1000);
 
     this.levelData = {};
 

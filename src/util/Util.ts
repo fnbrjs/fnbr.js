@@ -111,20 +111,30 @@ export const createPartyInvitation = (clientUserId: string, pingerId: string, da
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Preserve the public parsed-data return type.
-export const parseBlurlStream = (stream: Buffer) => new Promise<any>((res) => {
+export const parseBlurlStream = (stream: Buffer) => new Promise<any>((res, rej) => {
   zlib.inflate(stream.slice(8), (err, buffer) => {
-    const data = JSON.parse(buffer.toString());
-    res(data);
+    if (err) return rej(err);
+    try {
+      res(JSON.parse(buffer.toString()));
+    } catch (parseError) {
+      rej(parseError);
+    }
+    return undefined;
   });
 });
 
 const parseM3U8FileLine = (line: string): [string, string | Record<string, string>] => {
-  const [key, value] = line.replace(/^#EXT-X-/, '').split(/:(.+)/);
+  const [key, value = ''] = line.replace(/^#EXT-X-/, '').split(/:(.+)/);
 
   let output: string | Record<string, string>;
 
   if (value.includes(',')) {
-    output = {};
+    const record: Record<string, string> = {};
+
+    const flush = (store: string) => {
+      const [vK, vV] = store.split(/=(.+)/);
+      if (vK) record[vK] = (vV ?? '').replace(/(^"|"$)/g, '');
+    };
 
     let store = '';
     let isString = false;
@@ -132,13 +142,14 @@ const parseM3U8FileLine = (line: string): [string, string | Record<string, strin
       if (char === '"') {
         isString = !isString;
       } else if (char === ',' && !isString) {
-        const [vK, vV] = store.split(/=(.+)/);
-        output[vK] = vV.replace(/(^"|"$)/g, '');
+        flush(store);
         store = '';
       } else {
         store += char;
       }
     }
+    flush(store);
+    output = record;
   } else {
     output = value;
   }
@@ -602,6 +613,10 @@ export const resolveAuthObject = async (obj: DeviceAuthResolveable) => {
 
 // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-constraint, @typescript-eslint/no-explicit-any -- Preserve the public signature.
 export const chunk = <T extends any>(array: T[], maxSize: number): T[][] => {
+  if (!Number.isInteger(maxSize) || maxSize < 1) {
+    throw new RangeError('maxSize must be a positive integer');
+  }
+
   const chunkedArray: T[][] = [];
 
   for (let i = 0; i < array.length; i += maxSize) {

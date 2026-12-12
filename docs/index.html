@@ -8,6 +8,7 @@
   <meta name="description" content="Install fnbr.js, create a Node.js client and respond to Fortnite messages using the library's HTTP and XMPP support.">
   <link rel="icon" href="./mark.svg">
   <link rel="stylesheet" href="./style.css">
+  <script src="./copy.js" defer></script>
 </head>
 <body>
   <header>
@@ -26,7 +27,7 @@
       <p class="label">Node.js library</p>
       <h1 id="title">fnbr<span>.js</span></h1>
       <p class="intro">Connect to Fortnite’s HTTP and XMPP services with JavaScript or TypeScript.</p>
-      <div class="install">
+      <div class="install" data-copy="install command">
         <code>npm install fnbr</code>
       </div>
       <div class="links">
@@ -39,7 +40,7 @@
     </section>
 
     <figure aria-label="Reply to a friend's ping with Pong">
-      <figcaption><span class="js" aria-hidden="true">JS</span>index.js</figcaption>
+      <figcaption data-copy="JavaScript example"><span class="js" aria-hidden="true">JS</span>index.js</figcaption>
       <pre tabindex="0" aria-label="JavaScript example"><code><span><b>const</b> { Client } = <i>require</i>(<em>'fnbr'</em>);</span>
 <span></span>
 <span><b>const</b> client = <b>new</b> <i>Client</i>();</span>
@@ -63,5 +64,14 @@
       <a href="https://github.com/fnbrjs/fnbr.js/blob/main/LICENSE">MIT License</a>
     </nav>
   </footer>
+  <template id="copy-control">
+    <button type="button">
+      <svg aria-hidden="true" viewBox="0 0 20 20">
+        <rect x="7" y="7" width="10" height="11" rx="2"/>
+        <path d="M4 13H3a1 1 0 0 1-1-1V4a2 2 0 0 1 2-2h8a1 1 0 0 1 1 1v1"/>
+      </svg>
+    </button>
+    <span class="feedback" role="status"></span>
+  </template>
 </body>
 </html>

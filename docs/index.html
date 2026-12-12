@@ -14,6 +14,7 @@
   <header>
     <a class="brand" href="./"><img src="./mark.svg" alt="" width="34" height="34">fnbr.js</a>
     <nav aria-label="Project">
+      <a href="#events">Events</a>
       <a href="https://fnbr.js.org/">Docs</a>
       <a href="https://www.npmjs.com/package/fnbr">npm</a>
       <a href="https://github.com/fnbrjs/fnbr.js">
@@ -55,6 +56,75 @@
 <span>client.<i>login</i>();</span></code></pre>
       <p class="tip">First login? <a href="https://fnbr.js.org/#/docs/main/main/general/auth">Get an authorization code</a></p>
     </figure>
+
+    <section id="events" aria-labelledby="events-title">
+      <h2 id="events-title">How events work</h2>
+      <p>Pick a Fortnite event to see what your Node.js app receives and how it can respond.</p>
+      <div class="flow">
+        <div class="sources" role="radiogroup" aria-label="Fortnite event">
+          <label>
+            <input type="radio" name="event" value="message" checked>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2ZM8 9h8m-8 4h5"/></svg>
+            Message
+          </label>
+          <label>
+            <input type="radio" name="event" value="request">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 20a7 6 0 0 1 14 0m3-13v6m-3-3h6"/></svg>
+            Friend request
+          </label>
+          <label>
+            <input type="radio" name="event" value="join">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 20a7 6 0 0 1 14 0m0-16a4 4 0 0 1 0 8m1 2q5 1 5 6"/></svg>
+            Party join
+          </label>
+        </div>
+        <svg class="routes" aria-hidden="true" viewBox="0 0 120 180" preserveAspectRatio="none">
+          <g class="horizontal">
+            <path class="message" d="M0 26C60 26 60 90 120 90"/>
+            <path class="request" d="M0 90H120"/>
+            <path class="join" d="M0 154C60 154 60 90 120 90"/>
+          </g>
+          <g class="vertical">
+            <path class="message" d="M20 0C20 90 60 90 60 180"/>
+            <path class="request" d="M60 0V180"/>
+            <path class="join" d="M100 0C100 90 60 90 60 180"/>
+          </g>
+        </svg>
+        <div class="node">
+          <strong><img src="./mark.svg" alt="" width="24" height="24">fnbr.js client</strong>
+          <div class="message">
+            <code>friend:message</code>
+            STOMP · ReceivedFriendMessage
+          </div>
+          <div class="request">
+            <code>friend:request</code>
+            XMPP · IncomingPendingFriend
+          </div>
+          <div class="join">
+            <code>party:member:joined</code>
+            STOMP · PartyMember
+          </div>
+        </div>
+        <svg class="arrow" aria-hidden="true" viewBox="0 0 80 20" preserveAspectRatio="none">
+          <path d="M0 10h78m-8-7 8 7-8 7"/>
+        </svg>
+        <div class="node result" aria-live="polite">
+          <strong>Example handler</strong>
+          <div class="message">
+            <code>msg.reply('Pong!')</code>
+            Reply when a friend sends “ping”.
+          </div>
+          <div class="request">
+            <code>console.log(request.displayName)</code>
+            Print the sender’s name.
+          </div>
+          <div class="join">
+            <code>console.log(member.displayName)</code>
+            Print the new party member’s name.
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
   <footer>
     <span>Independent project. Not affiliated with Epic Games.</span>

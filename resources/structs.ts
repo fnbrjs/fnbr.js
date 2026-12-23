@@ -40,6 +40,10 @@ export type FortnitePartySchema = Partial<typeof defaultPartyMeta> & {
   'urn:epic:cfg:not-accepting-members-reason_i'?: string;
 };
 
+export type EOSPartyMemberSchema = Partial<
+  Omit<EOSPartyMemberConnection, 'id' | 'deployment_id' | 'connected_at' | 'updated_at' | 'is_first_party'>
+>;
+
 export type Schema = Record<string, string | undefined>;
 
 export type Language = 'de' | 'ru' | 'ko' | 'zh-hant' | 'pt-br' | 'en'
@@ -1092,15 +1096,23 @@ export interface EOSPartyMemberData {
   updated_at: string;
   joined_at: string;
   suspended: boolean;
-  connections: {
-    id: string;
-    deployment_id: string;
-    connected_at: string;
-    updated_at: string;
-    is_first_party: boolean;
-    meta: Record<string, unknown>;
-    active_in_party_voice_room?: boolean;
-  }[];
+  connections: (EOSPartyMemberConnection & { is_first_party: boolean })[];
+}
+
+export interface EOSPartyMemberConnection {
+  id: string;
+  deployment_id: string;
+  connected_at: string;
+  updated_at: string;
+  is_first_party?: boolean;
+  meta: Record<string, unknown>;
+  local_play_enabled?: boolean;
+  active_in_party_voice_room?: boolean;
+}
+
+export interface EOSPartyMemberPatchData {
+  revision: number;
+  connection: EOSPartyMemberSchema & Pick<EOSPartyMemberConnection, 'id' | 'deployment_id'>;
 }
 
 export interface EOSPartyInviteData {
@@ -1137,13 +1149,7 @@ export interface EOSPartyMemberUpdateData {
   updated_at: string;
   suspended?: boolean;
   member_state_overridden?: Record<string, unknown>;
-  connection?: {
-    id: string;
-    meta: Record<string, unknown>;
-    deployment_id: string;
-    connected_at: string;
-    updated_at: string;
-  };
+  connection?: EOSPartyMemberConnection;
   member_state_updated?: Schema;
   member_state_removed?: string[];
 }
@@ -1913,7 +1919,7 @@ export interface EOSConnectMemberRefreshSummaryMessage extends BaseEOSConnectMes
 
 export interface EOSConnectMemberConnectedMessage extends BaseEOSConnectMessage {
   type: 'party.v2.MEMBER_CONNECTED';
-  payload: unknown;
+  payload: EOSPartyMemberUpdateData;
 }
 
 export type EOSConnectPartyNotification =

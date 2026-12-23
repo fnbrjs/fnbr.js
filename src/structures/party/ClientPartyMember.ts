@@ -5,9 +5,11 @@ import ClientPartyMemberMeta from './ClientPartyMemberMeta';
 import PartyMember from './PartyMember';
 import { AuthSessionStoreKey, RetryDecision } from '../../../resources/enums';
 import EpicgamesAPIError from '../../exceptions/EpicgamesAPIError';
+import PartyMemberNotFoundError from '../../exceptions/PartyMemberNotFoundError';
+import RetryAbandonedError from '../../exceptions/RetryAbandonedError';
 import { chunk } from '../../util/Util';
 import type {
-  CosmeticEnlightment, Cosmetics, CosmeticVariant, FortnitePartyMemberData, FortnitePartyMemberSchema,
+  CosmeticEnlightment, Cosmetics, CosmeticVariant, EOSPartyMemberSchema, FortnitePartyMemberData, FortnitePartyMemberSchema,
 } from '../../../resources/structs';
 import type Party from './Party';
 
@@ -77,6 +79,86 @@ class ClientPartyMember extends PartyMember {
       if (!(error instanceof EpicgamesAPIError) || error.code !== 'errors.com.epicgames.social.party.stale_revision') throw error;
       this.revision = parseInt(error.messageVars[1], 10);
       await this.sendPatchChunk(update);
+    }
+  }
+
+  /**
+   * Updates the client's active EOS party connection
+   * @param updated The updated schema
+   * @throws {PartyMemberNotFoundError} The client is no longer a member of the party
+   * @throws {RetryAbandonedError} The party or connection changed
+   * @throws {EpicgamesAPIError}
+   */
+  public async sendEOSPatch(updated: EOSPartyMemberSchema): Promise<void> {
+    await this.patchQueue.wait();
+    try {
+      await this.sendEOSPatchAttempt(updated);
+    } finally {
+      this.patchQueue.shift();
+    }
+  }
+
+  private get eosConnection() {
+    const { privateConnectionId, publicConnectionId } = this.client.stomp;
+
+    return this.eosConnections?.find(({ id }) => id === privateConnectionId)
+      ?? this.eosConnections?.find(({ id }) => id === publicConnectionId);
+  }
+
+  private async sendEOSPatchAttempt(updated: EOSPartyMemberSchema, retried = false): Promise<void> {
+    const { privateConnectionId, publicConnectionId } = this.client.stomp;
+    const retryDecision = () => {
+      if (this.party.members.get(this.id) !== this) return RetryDecision.Abandon;
+      if (this.client.stomp.privateConnectionId !== privateConnectionId || this.client.stomp.publicConnectionId !== publicConnectionId) {
+        return RetryDecision.Abandon;
+      }
+
+      return this.retryDecision();
+    };
+
+    if (retryDecision() === RetryDecision.Abandon) throw new RetryAbandonedError();
+
+    let connection = this.eosConnection;
+    if (retried || this.eosRevision === undefined || !connection) {
+      const current = await this.client.eosParty.getParty(this.party.eosId);
+      if (retryDecision() === RetryDecision.Abandon) throw new RetryAbandonedError();
+
+      const member = current.members?.find((m) => m.account_id === this.id);
+      if (!member) throw new PartyMemberNotFoundError(this.id);
+
+      this.updateEOSData(member);
+      connection = this.eosConnection;
+    }
+
+    const revision = this.eosRevision;
+    if (revision === undefined || !connection) throw new Error('The active EOS party member connection was not found');
+
+    try {
+      await this.client.eosParty.patchMember(this.party.eosId, {
+        revision,
+        connection: {
+          local_play_enabled: connection.local_play_enabled,
+          ...updated,
+          id: connection.id,
+          deployment_id: connection.deployment_id,
+        },
+      }, retryDecision);
+    } catch (error) {
+      if (!(error instanceof EpicgamesAPIError)
+        || error.code !== 'errors.com.epicgames.social.party.stale_revision') throw error;
+      if (retryDecision() === RetryDecision.Abandon) throw new RetryAbandonedError();
+      if (retried) throw error;
+
+      await this.sendEOSPatchAttempt(updated, true);
+      return;
+    }
+
+    if (retryDecision() === RetryDecision.Abandon) return;
+
+    // STOMP can deliver the new revision before the patch completes.
+    if (this.eosRevision === revision) this.eosRevision += 1;
+    if (this.eosRevision === revision + 1 && this.eosConnection === connection) {
+      Object.assign(connection, updated);
     }
   }
 

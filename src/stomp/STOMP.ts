@@ -275,12 +275,14 @@ class STOMP extends Base {
             await this.handlePartyMemberRemoved(data.payload);
             break;
 
-            // Ignore, handled by XMPP
           case 'party.v2.MEMBER_STATE_UPDATED':
+          case 'party.v2.MEMBER_CONNECTED':
+            await this.handlePartyMemberUpdated(data.payload);
             break;
 
             // A disconnect can recover; keep the roster until EOS expires the member.
           case 'party.v2.MEMBER_DISCONNECTED':
+            await this.handlePartyMemberUpdated(data.payload, true);
             break;
 
           case 'party.v2.MEMBER_EXPIRED_AFTER_DISCONNECT':
@@ -292,7 +294,6 @@ class STOMP extends Base {
             break;
 
             // Ignore, not needed
-          case 'party.v2.MEMBER_CONNECTED':
           case 'party.v2.MEMBER_REFRESH_SUMMARY':
             break;
 
@@ -539,6 +540,7 @@ class STOMP extends Base {
       }
 
       const member = party.members.get(memberId)!;
+      member.updateEOSData(payload);
       this.client.xmpp.metadataStore.flushMemberMetadata(party, member);
 
       if (memberId === this.client.user.self!.id) await party.me.sendPatch(party.me.meta.schema);
@@ -549,6 +551,16 @@ class STOMP extends Base {
       this.client.emit('party:member:joined', member);
 
       if (party.me.isLeader) await party.refreshSquadAssignments();
+    });
+  }
+
+  private async handlePartyMemberUpdated(payload: EOSPartyMemberUpdateData, disconnected = false) {
+    await this.runPartyTransition(() => {
+      if (!payload || typeof payload.account_id !== 'string') return;
+      const party = this.getCurrentParty(payload);
+      if (!party) return;
+
+      party.members.get(payload.account_id)?.updateEOSData(payload, disconnected);
     });
   }
 

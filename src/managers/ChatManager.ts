@@ -161,6 +161,22 @@ class ChatManager extends Base {
   }
 
   /**
+   * Returns the client's registered signing identity
+   */
+  public async getSigningIdentity() {
+    await this.ensureMessageSigning();
+
+    const { privateKey, publicKeyData } = this;
+    if (!privateKey || !publicKeyData) throw new Error('Message signing identity is unavailable');
+
+    return {
+      accountId: publicKeyData.account_id,
+      attestation: publicKeyData.jwt,
+      sign: (data: Uint8Array) => sign(null, data, privateKey),
+    };
+  }
+
+  /**
    * Resolves the conversation id for a dm with the specified user
    * @param recepientId The account id of the recepient
    * @returns The conversation id

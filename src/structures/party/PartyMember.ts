@@ -4,6 +4,7 @@ import User from '../user/User';
 import type Party from './Party';
 import type ClientParty from './ClientParty';
 import type {
+  EOSPartyMemberConnection, EOSPartyMemberData, EOSPartyMemberUpdateData,
   FortnitePartyMemberData, FortnitePartyMemberSchema, FortnitePartyMemberUpdateData,
 } from '../../../resources/structs';
 
@@ -30,6 +31,16 @@ class PartyMember extends User {
    * The member's revision
    */
   public revision: number;
+
+  /**
+   * The member's EOS revision
+   */
+  public eosRevision?: number;
+
+  /**
+   * The member's EOS connections
+   */
+  public eosConnections?: EOSPartyMemberConnection[];
 
   /**
    * Whether this member has received an initial state update
@@ -221,6 +232,40 @@ class PartyMember extends User {
     if (typeof (this.party as any).chatBan !== 'function') throw new PartyPermissionError();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Preserve the method's public return type.
     return (this.party as any).chatBan(this.id);
+  }
+
+  /**
+   * Updates this member's EOS revision and connections
+   * @param data The member data or connection update
+   * @param disconnected Whether the connection was disconnected
+   */
+  public updateEOSData(data: EOSPartyMemberData | EOSPartyMemberUpdateData, disconnected = false) {
+    if (data.account_id !== this.id || !Number.isInteger(data.revision)) return;
+    if (this.eosRevision !== undefined && data.revision < this.eosRevision) return;
+
+    this.eosRevision = data.revision;
+
+    if ('connections' in data) {
+      this.eosConnections = data.connections.map((connection) => ({ ...connection }));
+      return;
+    }
+
+    const { connection } = data;
+    if (disconnected) {
+      this.eosConnections = connection ? this.eosConnections?.filter((c) => c.id !== connection.id) : undefined;
+      return;
+    }
+
+    if (!connection?.id) return;
+
+    this.eosConnections ??= [];
+    const index = this.eosConnections.findIndex((c) => c.id === connection.id);
+
+    if (index !== -1) {
+      this.eosConnections[index] = { ...this.eosConnections[index], ...connection };
+    } else if (connection.deployment_id) {
+      this.eosConnections.push({ ...connection });
+    }
   }
 
   /**

@@ -98,11 +98,26 @@ class Party extends Base {
     this.isReportable = eosData.is_reportable;
     this.eosConfig = eosData.config;
 
-    // Only using fnData.members seems sufficient, for now
-    this.members = new Collection(fnData.members.map((fnM) => {
-      if (fnM.account_id === this.client.user.self!.id) return [fnM.account_id, new ClientPartyMember(this, fnM)];
-      return [fnM.account_id, new PartyMember(this, fnM)];
+    this.members = this.createMembers(fnData);
+    this.updateEOSMembers(eosData);
+  }
+
+  private createMembers(data: FortnitePartyData, previous?: Party['members']): Party['members'] {
+    return new Collection(data.members.map((m) => {
+      const member = m.account_id === this.client.user.self!.id ? new ClientPartyMember(this, m) : new PartyMember(this, m);
+      const cached = previous?.get(m.account_id);
+
+      if (cached && cached.joinedAt.getTime() === member.joinedAt.getTime()) {
+        member.eosRevision = cached.eosRevision;
+        member.eosConnections = cached.eosConnections;
+      }
+
+      return [m.account_id, member];
     }));
+  }
+
+  private updateEOSMembers(data: EOSPartyData) {
+    data.members?.forEach((member) => this.members.get(member.account_id)?.updateEOSData(member));
   }
 
   /**
@@ -194,6 +209,7 @@ class Party extends Base {
     this.eosLeaderId = data.party_lead;
     this.eosChatConversationId = data.chat_conversation_id;
     this.eosConfig = data.config;
+    this.updateEOSMembers(data);
   }
 
   /**
@@ -219,10 +235,7 @@ class Party extends Base {
     this.meta = new PartyMeta(partyData.meta);
     this.revision = partyData.revision || 0;
 
-    this.members = new Collection(partyData.members.map((m) => {
-      if (m.account_id === this.client.user.self!.id) return [m.account_id, new ClientPartyMember(this, m)];
-      return [m.account_id, new PartyMember(this, m)];
-    }));
+    this.members = this.createMembers(partyData, this.members);
 
     await this.updateMemberBasicInfo();
   }

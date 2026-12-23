@@ -2,8 +2,9 @@ import { randomUUID } from 'crypto';
 import Endpoints from '../../resources/Endpoints';
 import { AuthSessionStoreKey, RetryDecision } from '../../resources/enums';
 import Base from '../Base';
+import type { RetryDecisionCallback } from '../http/HTTP';
 import type {
-  EOSPartyData, EOSPartyDataConfig, EOSPartyUserState, FortnitePartyConfig, FortnitePartyData,
+  EOSPartyData, EOSPartyDataConfig, EOSPartyMemberPatchData, EOSPartyUserState, FortnitePartyConfig, FortnitePartyData,
 } from '../../resources/structs';
 
 /**
@@ -52,6 +53,23 @@ class EOSPartyManager extends Base {
       },
       AuthSessionStoreKey.FortniteEOS,
       () => (this.client.party?.eosId === eosPartyId ? RetryDecision.Retry : RetryDecision.Abandon),
+    );
+  }
+
+  public async patchMember(
+    eosPartyId: string,
+    data: EOSPartyMemberPatchData,
+    retryDecision: RetryDecisionCallback,
+  ): Promise<void> {
+    await this.client.http.epicgamesRequest(
+      {
+        method: 'PATCH',
+        url: `${Endpoints.EOS_PARTY_INTERNAL}/parties/${eosPartyId}/members/${this.client.user.self!.id}/meta`,
+        headers: { 'Content-Type': 'application/json' },
+        data,
+      },
+      AuthSessionStoreKey.FortniteEOS,
+      retryDecision,
     );
   }
 

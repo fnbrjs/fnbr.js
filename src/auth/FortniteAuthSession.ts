@@ -50,10 +50,6 @@ class FortniteAuthSession extends AuthSession<AuthSessionType.Fortnite> {
    */
   public refreshTokenExpiresAt: Date;
 
-  /**
-   * The refresh timeout
-   */
-  public refreshTimeout?: NodeJS.Timeout;
   constructor(client: Client, data: FortniteAuthData, clientSecret: string) {
     super(client, data, clientSecret, AuthSessionType.Fortnite);
 
@@ -119,52 +115,29 @@ class FortniteAuthSession extends AuthSession<AuthSessionType.Fortnite> {
     }
   }
 
-  private refreshPromise?: Promise<void>;
-
-  public refresh(): Promise<void> {
-    this.refreshPromise ??= this.doRefresh().finally(() => {
-      this.refreshPromise = undefined;
+  protected async renew() {
+    const { lifecycle } = this.client.auth;
+    const response = await this.client.http.epicgamesRequest<FortniteAuthData>({
+      method: 'POST',
+      url: Endpoints.OAUTH_TOKEN_CREATE,
+      headers: {
+        Authorization: `basic ${Buffer.from(`${this.clientId}:${this.clientSecret}`).toString('base64')}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      data: new URLSearchParams({
+        grant_type: 'refresh_token',
+        refresh_token: this.refreshToken,
+        token_type: 'eg1',
+      }).toString(),
     });
+    if (lifecycle !== this.client.auth.lifecycle) throw new Error('Authentication refresh cancelled');
 
-    return this.refreshPromise;
-  }
+    this.accessToken = response.access_token;
+    this.expiresAt = new Date(response.expires_at);
+    this.refreshToken = response.refresh_token;
+    this.refreshTokenExpiresAt = new Date(response.refresh_expires_at);
 
-  private async doRefresh() {
-    const lifecycle = this.client.auth.lifecycle;
-    this.refreshLock.lock();
-
-    try {
-      clearTimeout(this.refreshTimeout);
-      this.refreshTimeout = undefined;
-
-      const response = await this.client.http.epicgamesRequest<FortniteAuthData>({
-        method: 'POST',
-        url: Endpoints.OAUTH_TOKEN_CREATE,
-        headers: {
-          Authorization: `basic ${Buffer.from(`${this.clientId}:${this.clientSecret}`).toString('base64')}`,
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        data: new URLSearchParams({
-          grant_type: 'refresh_token',
-          refresh_token: this.refreshToken,
-          token_type: 'eg1',
-        }).toString(),
-      });
-      if (lifecycle !== this.client.auth.lifecycle) throw new Error('Authentication refresh cancelled');
-
-      this.accessToken = response.access_token;
-      this.expiresAt = new Date(response.expires_at);
-      this.refreshToken = response.refresh_token;
-      this.refreshTokenExpiresAt = new Date(response.refresh_expires_at);
-
-      this.initRefreshTimeout();
-    } catch (error) {
-      this.refreshLock.unlock();
-      await this.client.auth.handleRefreshFailure(this, error);
-      throw error;
-    }
-
-    this.refreshLock.unlock();
+    this.initRefreshTimeout();
   }
 
   public initRefreshTimeout() {

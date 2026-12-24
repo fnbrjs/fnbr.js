@@ -13,14 +13,8 @@ class AsyncLock {
    */
   private lockPromise?: LockPromise;
 
-  /**
-   * Lock requests waiting for the current holder to release
-   */
-  private queue: LockPromise[] = [];
-
-  constructor() {
-    this.lockPromise = undefined;
-  }
+  // Overlapping operations share one promise until the last holder releases it.
+  private holders = 0;
 
   /**
    * Whether this lock is active
@@ -40,22 +34,27 @@ class AsyncLock {
    * Activates this lock
    */
   public lock() {
+    this.holders += 1;
+    if (this.lockPromise) return;
+
     let resolve!: () => void;
     const promise = new Promise<void>((res) => {
       resolve = res;
     });
 
-    const lock = { promise, resolve };
-    if (this.lockPromise) this.queue.push(lock);
-    else this.lockPromise = lock;
+    this.lockPromise = { promise, resolve };
   }
 
   /**
    * Deactivates this lock
    */
   public unlock() {
-    this.lockPromise?.resolve();
-    this.lockPromise = this.queue.shift();
+    if (!this.lockPromise) return;
+    this.holders -= 1;
+    if (this.holders) return;
+
+    this.lockPromise.resolve();
+    this.lockPromise = undefined;
   }
 }
 

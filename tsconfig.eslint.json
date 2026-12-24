@@ -7,6 +7,7 @@
     "enums/**/*.ts",
     "test.js",
     "generateExports.js",
+    "tests/*.test.ts",
     "tests/live/**/*.ts",
     "tests/recovery/**/*.ts",
     "jest.config.js"

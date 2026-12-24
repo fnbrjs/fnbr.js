@@ -111,50 +111,43 @@ export const createPartyInvitation = (clientUserId: string, pingerId: string, da
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Preserve the public parsed-data return type.
-export const parseBlurlStream = (stream: Buffer) => new Promise<any>((res, rej) => {
+export const parseBlurlStream = (stream: Buffer) => new Promise<any>((resolve, reject) => {
   zlib.inflate(stream.slice(8), (err, buffer) => {
-    if (err) return rej(err);
-    try {
-      res(JSON.parse(buffer.toString()));
-    } catch (parseError) {
-      rej(parseError);
+    if (err) {
+      reject(err);
+      return;
     }
-    return undefined;
+
+    try {
+      resolve(JSON.parse(buffer.toString()));
+    } catch (error) {
+      reject(error);
+    }
   });
 });
 
 const parseM3U8FileLine = (line: string): [string, string | Record<string, string>] => {
-  const [key, value = ''] = line.replace(/^#EXT-X-/, '').split(/:(.+)/);
+  const [key, value = ''] = line.replace(/^#EXT-X-/, '').split(/:(.*)/);
+  if (!/^[A-Z0-9-]+=/.test(value)) return [key, value];
 
-  let output: string | Record<string, string>;
+  const attributes: Record<string, string> = {};
+  let attribute = '';
+  let quoted = false;
 
-  if (value.includes(',')) {
-    const record: Record<string, string> = {};
-
-    const flush = (store: string) => {
-      const [vK, vV] = store.split(/=(.+)/);
-      if (vK) record[vK] = (vV ?? '').replace(/(^"|"$)/g, '');
-    };
-
-    let store = '';
-    let isString = false;
-    for (const char of value.split('')) {
-      if (char === '"') {
-        isString = !isString;
-      } else if (char === ',' && !isString) {
-        flush(store);
-        store = '';
-      } else {
-        store += char;
-      }
+  // A trailing delimiter also flushes the last attribute. Quoted codec lists can contain commas.
+  for (const char of `${value},`) {
+    if (char === '"') {
+      quoted = !quoted;
+    } else if (char === ',' && !quoted) {
+      const separator = attribute.indexOf('=');
+      if (separator > 0) attributes[attribute.slice(0, separator)] = attribute.slice(separator + 1);
+      attribute = '';
+    } else {
+      attribute += char;
     }
-    flush(store);
-    output = record;
-  } else {
-    output = value;
   }
 
-  return [key, output];
+  return [key, attributes];
 };
 
 export const parseM3U8File = (data: string) => {
@@ -164,7 +157,7 @@ export const parseM3U8File = (data: string) => {
   };
 
   let streamInf;
-  for (const line of data.split(/\n/).slice(1)) {
+  for (const line of data.split(/\r?\n/).slice(1)) {
     if (line.startsWith('#EXT-X-STREAM-INF:')) {
       [, streamInf] = parseM3U8FileLine(line);
     } else if (line.startsWith('#EXT-X-')) {

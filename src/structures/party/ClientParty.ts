@@ -102,9 +102,10 @@ class ClientParty extends Party {
   /**
    * Leaves this party
    * @param createNew Whether a new party should be created
+   * @param updateStatus Whether to update public presence immediately. Skip this when switching parties.
    * @throws {EpicgamesAPIError}
    */
-  public async leave(createNew = true) {
+  public async leave(createNew = true, updateStatus = !createNew) {
     this.client.partyLock.lock();
 
     try {
@@ -121,8 +122,10 @@ class ClientParty extends Party {
           || error.code !== 'errors.com.epicgames.social.party.party_not_found') throw error;
       }
 
+      if (this.client.party !== this) return;
       this.client.party = undefined;
-      await this.client.stomp.patchInternalPresence(this.client.config.defaultOnlineType);
+      if (updateStatus) await this.client.setStatus();
+      else await this.client.stomp.patchInternalPresence(this.client.config.defaultOnlineType);
     } finally {
       this.client.partyLock.unlock();
     }

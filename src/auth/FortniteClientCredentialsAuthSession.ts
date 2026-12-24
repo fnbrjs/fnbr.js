@@ -9,7 +9,6 @@ class FortniteClientCredentialsAuthSession extends AuthSession<AuthSessionType.F
   public isInternalClient: boolean;
   public productId: string;
   public applicationId: string;
-  public refreshTimeout?: NodeJS.Timeout;
   constructor(client: Client, data: FortniteClientCredentialsAuthData, clientSecret: string) {
     super(client, data, clientSecret, AuthSessionType.FortniteClientCredentials);
 
@@ -51,35 +50,26 @@ class FortniteClientCredentialsAuthSession extends AuthSession<AuthSessionType.F
     });
   }
 
-  public async refresh() {
-    const lifecycle = this.client.auth.lifecycle;
-    this.refreshLock.lock();
+  protected async renew() {
+    const { lifecycle } = this.client.auth;
+    const response = await this.client.http.epicgamesRequest<FortniteClientCredentialsAuthData>({
+      method: 'POST',
+      url: Endpoints.OAUTH_TOKEN_CREATE,
+      headers: {
+        Authorization: `basic ${Buffer.from(`${this.clientId}:${this.clientSecret}`).toString('base64')}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      data: new URLSearchParams({
+        grant_type: 'client_credentials',
+        token_type: 'eg1',
+      }).toString(),
+    });
+    if (lifecycle !== this.client.auth.lifecycle) throw new Error('Authentication refresh cancelled');
 
-    try {
-      clearTimeout(this.refreshTimeout);
-      this.refreshTimeout = undefined;
+    this.accessToken = response.access_token;
+    this.expiresAt = new Date(response.expires_at);
 
-      const response = await this.client.http.epicgamesRequest<FortniteClientCredentialsAuthData>({
-        method: 'POST',
-        url: Endpoints.OAUTH_TOKEN_CREATE,
-        headers: {
-          Authorization: `basic ${Buffer.from(`${this.clientId}:${this.clientSecret}`).toString('base64')}`,
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        data: new URLSearchParams({
-          grant_type: 'client_credentials',
-          token_type: 'eg1',
-        }).toString(),
-      });
-      if (lifecycle !== this.client.auth.lifecycle) throw new Error('Authentication refresh cancelled');
-
-      this.accessToken = response.access_token;
-      this.expiresAt = new Date(response.expires_at);
-
-      this.initRefreshTimeout();
-    } finally {
-      this.refreshLock.unlock();
-    }
+    this.initRefreshTimeout();
   }
 
   public initRefreshTimeout() {

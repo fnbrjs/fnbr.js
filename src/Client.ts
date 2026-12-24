@@ -389,22 +389,33 @@ class Client extends EventEmitter {
    * @param forceNew Whether to force create a new party
    */
   public async initParty(createNew = true, forceNew = true) {
-    this.party = await this.getClientParty();
+    const previousParty = this.party;
+    const party = await this.getClientParty();
+    if (this.party !== previousParty) return;
 
-    if (!forceNew && this.party) {
+    if (!forceNew && party && previousParty?.id === party.id && previousParty.eosId === party.eosId) {
+      // Hidden members are tracked locally and aren't included in the lobby response.
+      for (const id of previousParty.hiddenMemberIds) {
+        if (party.members.has(id)) party.hiddenMemberIds.add(id);
+      }
+    }
+
+    this.party = party;
+    if (!forceNew && party) {
       try {
         const { publicConnectionId } = this.requireEOSPartyConnections();
-        await this.eosParty.connect(this.party.eosId, publicConnectionId);
-        this.startEOSPartyKeepAlive(this.party.eosId);
+        await this.eosParty.connect(party.eosId, publicConnectionId);
+        if (this.party === party) this.startEOSPartyKeepAlive(party.eosId);
         return;
       } catch (error) {
         if (!createNew || !(error instanceof EpicgamesAPIError) || error.httpStatus !== 404) throw error;
+        if (this.party !== party) return;
         this.party = undefined;
       }
     }
 
     if (createNew) {
-      if (this.party) await this.party.leave(false);
+      if (this.party) await this.party.leave(false, false);
       else await this.destroyParty();
 
       await this.createParty();
@@ -823,7 +834,7 @@ class Client extends EventEmitter {
     const { privateConnectionId, publicConnectionId } = this.requireEOSPartyConnections();
     if (this.config.partyBuildId === undefined) await this.fetchPartyBuildId();
 
-    if (this.party) await this.party.leave(false);
+    if (this.party) await this.party.leave(false, false);
     this.partyLock.lock();
 
     try {
@@ -861,7 +872,7 @@ class Client extends EventEmitter {
 
     const partyConfig = this.resolvePartyConfig(config);
 
-    if (this.party) await this.party.leave(false);
+    if (this.party) await this.party.leave(false, false);
 
     this.partyLock.lock();
     try {

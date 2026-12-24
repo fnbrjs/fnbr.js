@@ -302,7 +302,7 @@ class STOMP extends Base {
             break;
 
           case 'party.v2.MEMBER_KICKED':
-            await this.handlePartyKicked(data.payload);
+            await this.handlePartyMemberRemoved(data.payload, 'party:member:kicked');
             break;
 
           case 'party.v2.INVITE_CREATED':
@@ -568,7 +568,7 @@ class STOMP extends Base {
 
   private async handlePartyMemberRemoved(
     payload: EOSPartyMemberUpdateData,
-    event: 'party:member:left' | 'party:member:expired' = 'party:member:left',
+    event: 'party:member:left' | 'party:member:expired' | 'party:member:kicked' = 'party:member:left',
   ) {
     await this.runPartyTransition(async () => {
       if (!payload || typeof payload.account_id !== 'string') return;
@@ -583,10 +583,16 @@ class STOMP extends Base {
 
       await this.client.initParty(this.client.config.createParty, false);
       const currentParty = this.client.party;
-      if (!currentParty) await this.client.setStatus();
+      if (!currentParty) {
+        await this.client.setStatus();
+        if (event === 'party:member:kicked') return;
+      }
+
       this.client.emit(event, member);
 
-      if (currentParty?.me?.isLeader && payload.account_id !== this.client.user.self!.id) {
+      if (!currentParty || this.client.party !== currentParty) return;
+      if (currentParty.id !== party.id || currentParty.eosId !== party.eosId) return;
+      if (currentParty.me?.isLeader && payload.account_id !== this.client.user.self!.id) {
         await currentParty.refreshSquadAssignments();
       }
     });
@@ -615,32 +621,6 @@ class STOMP extends Base {
         if (!member) return;
 
         this.client.emit('party:member:promoted', member);
-      }
-    });
-  }
-
-  private async handlePartyKicked(payload: EOSPartyMemberUpdateData) {
-    await this.runPartyTransition(async () => {
-      const party = this.getCurrentParty(payload);
-      if (!party) return;
-      this.client.xmpp.metadataStore.discardMemberMetadata(party.id, payload.account_id);
-
-      const member = party.members.get(payload.account_id);
-      if (!member) return;
-
-      party.members.delete(member.id);
-
-      await this.client.initParty(this.client.config.createParty, false);
-      const currentParty = this.client.party;
-      if (!currentParty) {
-        await this.client.setStatus();
-        return;
-      }
-
-      this.client.emit('party:member:kicked', member);
-
-      if (currentParty.me?.isLeader && payload.account_id !== this.client.user.self!.id) {
-        await currentParty.refreshSquadAssignments();
       }
     });
   }

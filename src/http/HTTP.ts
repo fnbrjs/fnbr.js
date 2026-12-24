@@ -150,6 +150,7 @@ class HTTP extends Base {
    * @param auth The auth session to use
    * @param retryDecision The callback deciding how to handle a rate limit retry
    * @param authRetries How many times authentication has been retried (at most once)
+   * @throws {AuthenticationMissingError} The requested session is missing or was replaced while waiting for refresh
    * @throws {EpicgamesAPIError}
    * @throws {AxiosError}
    * @throws {RetryAbandonedError}
@@ -161,33 +162,38 @@ class HTTP extends Base {
     retryDecision?: RetryDecisionCallback,
     authRetries = 0,
   ): Promise<T> {
-    if (auth) {
-      const authSession = this.client.auth.sessions.get(auth);
-      if (!authSession) throw new AuthenticationMissingError(auth);
+    const { lifecycle } = this.client.auth;
+    const authSession = auth ? this.client.auth.sessions.get(auth) : undefined;
+    const isCurrentSession = () => auth && lifecycle === this.client.auth.lifecycle && this.client.auth.sessions.get(auth) === authSession;
 
+    if (auth) {
+      if (!authSession) throw new AuthenticationMissingError(auth);
       await authSession.refreshLock.wait();
+      if (!isCurrentSession()) throw new AuthenticationMissingError(auth);
     }
 
-    const authSession = auth ? this.client.auth.sessions.get(auth) : undefined;
-    if (auth && !authSession) throw new AuthenticationMissingError(auth);
-
+    const accessToken = authSession?.accessToken;
     try {
       return await this.request<T>({
         ...config,
-        ...auth && {
+        ...authSession && {
           headers: {
             ...config.headers,
-            Authorization: `bearer ${authSession!.accessToken}`,
+            Authorization: `bearer ${accessToken}`,
           },
         },
       }, retryDecision);
     } catch (err: unknown) {
       if (axios.isAxiosError<EpicgamesAPIErrorData>(err)) {
         const errorData = err.response?.data;
-        if (authRetries === 0 && auth && errorData && invalidTokenCodes.includes(errorData.errorCode)) {
-          await authSession!.refresh();
+        if (authRetries === 0 && auth && authSession && errorData && invalidTokenCodes.includes(errorData.errorCode)
+          && isCurrentSession()) {
+          // A different request may have already refreshed the rejected token.
+          if (authSession.accessToken === accessToken) await authSession.refresh();
 
-          return this.epicgamesRequest<T>(config, auth, retryDecision, authRetries + 1);
+          if (isCurrentSession()) {
+            return this.epicgamesRequest<T>(config, auth, retryDecision, authRetries + 1);
+          }
         }
 
         if (errorData && typeof errorData.errorCode === 'string' && err.response) {

@@ -13,7 +13,6 @@ class LauncherAuthSession extends AuthSession<AuthSessionType.Launcher> {
   public scope: string[];
   public refreshToken: string;
   public refreshTokenExpiresAt: Date;
-  public refreshTimeout?: NodeJS.Timeout;
   constructor(client: Client, data: LauncherAuthData, clientSecret: string) {
     super(client, data, clientSecret, AuthSessionType.Launcher);
 
@@ -70,61 +69,38 @@ class LauncherAuthSession extends AuthSession<AuthSessionType.Launcher> {
     });
   }
 
-  private refreshPromise?: Promise<void>;
+  protected async renew() {
+    const { lifecycle } = this.client.auth;
+    const response = await this.client.http.epicgamesRequest<LauncherAuthData>({
+      method: 'POST',
+      url: Endpoints.OAUTH_TOKEN_CREATE,
+      headers: {
+        Authorization: `basic ${Buffer.from(`${this.clientId}:${this.clientSecret}`).toString('base64')}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      data: new URLSearchParams({
+        grant_type: 'refresh_token',
+        refresh_token: this.refreshToken,
+        token_type: 'eg1',
+      }).toString(),
+    });
+    if (lifecycle !== this.client.auth.lifecycle) throw new Error('Authentication refresh cancelled');
 
-  public refresh(): Promise<void> {
-    this.refreshPromise ??= this.doRefresh().finally(() => {
-      this.refreshPromise = undefined;
+    this.accessToken = response.access_token;
+    this.expiresAt = new Date(response.expires_at);
+    this.refreshToken = response.refresh_token;
+    this.refreshTokenExpiresAt = new Date(response.refresh_expires_at);
+
+    this.client.emit('refreshtoken:created', {
+      accountId: this.accountId,
+      clientId: this.clientId,
+      displayName: this.displayName,
+      expiresAt: this.refreshTokenExpiresAt.toISOString(),
+      expiresIn: Math.round((this.refreshTokenExpiresAt.getTime() - Date.now()) / 1000),
+      token: this.refreshToken,
     });
 
-    return this.refreshPromise;
-  }
-
-  private async doRefresh() {
-    const lifecycle = this.client.auth.lifecycle;
-    this.refreshLock.lock();
-
-    try {
-      clearTimeout(this.refreshTimeout);
-      this.refreshTimeout = undefined;
-
-      const response = await this.client.http.epicgamesRequest<LauncherAuthData>({
-        method: 'POST',
-        url: Endpoints.OAUTH_TOKEN_CREATE,
-        headers: {
-          Authorization: `basic ${Buffer.from(`${this.clientId}:${this.clientSecret}`).toString('base64')}`,
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        data: new URLSearchParams({
-          grant_type: 'refresh_token',
-          refresh_token: this.refreshToken,
-          token_type: 'eg1',
-        }).toString(),
-      });
-      if (lifecycle !== this.client.auth.lifecycle) throw new Error('Authentication refresh cancelled');
-
-      this.accessToken = response.access_token;
-      this.expiresAt = new Date(response.expires_at);
-      this.refreshToken = response.refresh_token;
-      this.refreshTokenExpiresAt = new Date(response.refresh_expires_at);
-
-      this.client.emit('refreshtoken:created', {
-        accountId: this.accountId,
-        clientId: this.clientId,
-        displayName: this.displayName,
-        expiresAt: this.refreshTokenExpiresAt.toISOString(),
-        expiresIn: Math.round((this.refreshTokenExpiresAt.getTime() - Date.now()) / 1000),
-        token: this.refreshToken,
-      });
-
-      this.initRefreshTimeout();
-    } catch (error) {
-      this.refreshLock.unlock();
-      await this.client.auth.handleRefreshFailure(this, error);
-      throw error;
-    }
-
-    this.refreshLock.unlock();
+    this.initRefreshTimeout();
   }
 
   public initRefreshTimeout() {

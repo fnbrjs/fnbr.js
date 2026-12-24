@@ -153,7 +153,7 @@ class Client extends EventEmitter {
    */
   private eosPartyKeepAliveTimer?: NodeJS.Timeout;
   private statusUpdateTimer?: NodeJS.Timeout;
-  private partyRecovery?: Promise<void>;
+  private partyRecovery?: { publicConnectionId: string; promise: Promise<void> };
 
   /**
    * @param config The client's configuration options
@@ -429,15 +429,26 @@ class Client extends EventEmitter {
    */
   public async recoverParty(hadParty: boolean) {
     if (!hadParty || this.config.disablePartyService) return;
-    if (!this.xmpp.isConnected || !this.stomp.isConnected || !this.stomp.publicConnectionId || !this.stomp.privateConnectionId) return;
+    const { publicConnectionId } = this.stomp;
+    if (!this.xmpp.isConnected || !this.stomp.isConnected || !publicConnectionId || !this.stomp.privateConnectionId) return;
+
+    // Let the previous rebind finish before binding the party to a different connection.
+    if (this.partyRecovery && this.partyRecovery.publicConnectionId !== publicConnectionId) {
+      try {
+        await this.partyRecovery.promise;
+      } catch {
+        // The previous connection handles its own recovery failure.
+      }
+      if (this.stomp.publicConnectionId !== publicConnectionId || !this.xmpp.isConnected) return;
+    }
 
     if (!this.partyRecovery) {
-      const recovery = this.initParty(true, false).finally(() => {
-        if (this.partyRecovery === recovery) this.partyRecovery = undefined;
+      const promise = this.initParty(true, false).finally(() => {
+        if (this.partyRecovery?.promise === promise) this.partyRecovery = undefined;
       });
-      this.partyRecovery = recovery;
+      this.partyRecovery = { publicConnectionId, promise };
     }
-    await this.partyRecovery;
+    await this.partyRecovery.promise;
   }
 
   /**

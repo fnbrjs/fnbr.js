@@ -47,6 +47,7 @@ class STOMP extends Base {
   private lifecycle = 0;
   private cancelConnect?: () => void;
   private cancelPartyRestore?: () => void;
+  private cancelPartyTransition?: () => void;
   private partyEventQueue = new AsyncQueue();
   private handledMessages = new STOMPMessageDedupe(100);
 
@@ -508,8 +509,13 @@ class STOMP extends Base {
 
       this.client.partyLock.lock();
       try {
-        await transition(connection);
+        // Disconnect releases this transition's lock and queue slot while pending HTTP work settles.
+        const cancelled = new Promise<void>((resolve) => {
+          this.cancelPartyTransition = resolve;
+        });
+        await Promise.race([transition(connection), cancelled]);
       } finally {
+        this.cancelPartyTransition = undefined;
         this.client.partyLock.unlock();
       }
     } finally {
@@ -768,12 +774,14 @@ class STOMP extends Base {
   }
 
   private clearConnection() {
-    const { cancelConnect, cancelPartyRestore, connection } = this;
+    const { cancelConnect, cancelPartyRestore, cancelPartyTransition, connection } = this;
     this.cancelConnect = undefined;
     this.cancelPartyRestore = undefined;
+    this.cancelPartyTransition = undefined;
     this.connection = undefined;
     cancelConnect?.();
     cancelPartyRestore?.();
+    cancelPartyTransition?.();
     clearInterval(this.pingInterval);
     this.pingInterval = undefined;
 

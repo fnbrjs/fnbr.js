@@ -6,6 +6,9 @@ import type { StatsData, StatsPlaylistTypeData, StatsLevelData } from '../../res
 import type User from './user/User';
 import type { RawStatsData } from '../../resources/httpResponses';
 
+// StatsProxy uses the maximum signed 64-bit integer for an unbounded time range.
+const LIFETIME_END_TIME = Number('9223372036854775807');
+
 /**
  * Represents a user's battle royale stats
  */
@@ -16,7 +19,7 @@ class Stats extends Base {
   public startTime: Date;
 
   /**
-   * The stats' end time
+   * The stats' end time, or the time of retrieval for lifetime stats
    */
   public endTime: Date;
 
@@ -50,8 +53,8 @@ class Stats extends Base {
     this.data = data;
 
     this.user = user;
-    this.startTime = new Date(data.startTime / 1000);
-    this.endTime = new Date(data.endTime / 1000);
+    this.startTime = new Date(data.startTime * 1000);
+    this.endTime = data.endTime === LIFETIME_END_TIME ? new Date() : new Date(data.endTime * 1000);
 
     this.levelData = {};
 

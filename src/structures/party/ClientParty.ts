@@ -5,6 +5,7 @@ import FriendNotFoundError from '../../exceptions/FriendNotFoundError';
 import PartyAlreadyJoinedError from '../../exceptions/PartyAlreadyJoinedError';
 import PartyMaxSizeReachedError from '../../exceptions/PartyMaxSizeReachedError';
 import PartyMemberNotFoundError from '../../exceptions/PartyMemberNotFoundError';
+import PartyNotFoundError from '../../exceptions/PartyNotFoundError';
 import PartyPermissionError from '../../exceptions/PartyPermissionError';
 import ClientPartyMeta from './ClientPartyMeta';
 import Party from './Party';
@@ -102,32 +103,14 @@ class ClientParty extends Party {
   /**
    * Leaves this party
    * @param createNew Whether a new party should be created
+   * @throws {PartyNotFoundError} The client is no longer in this party
    * @throws {EpicgamesAPIError}
    */
   public async leave(createNew = true) {
-    this.client.partyLock.lock();
+    const { party } = this.client;
+    if (party?.id !== this.id || party.eosId !== this.eosId) throw new PartyNotFoundError();
 
-    try {
-      await this.client.http.epicgamesRequest({
-        method: 'DELETE',
-        url: `${Endpoints.BR_PARTY}/parties/${this.id}/members/${this.me?.id}`,
-      }, AuthSessionStoreKey.Fortnite, this.retryDecision);
-
-      try {
-        await this.client.eosParty.removeMember(this.eosId, undefined);
-      } catch (error) {
-        // Removing the last Fortnite member can disband the linked EOS party first.
-        if (!(error instanceof EpicgamesAPIError)
-          || error.code !== 'errors.com.epicgames.social.party.party_not_found') throw error;
-      }
-
-      this.client.party = undefined;
-      await this.client.stomp.patchInternalPresence(this.client.config.defaultOnlineType, this);
-    } finally {
-      this.client.partyLock.unlock();
-    }
-
-    if (createNew) await this.client.createParty();
+    return this.client.leaveParty(createNew);
   }
 
   /**

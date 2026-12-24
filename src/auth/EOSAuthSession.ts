@@ -11,8 +11,6 @@ class EOSAuthSession extends AuthSession<AuthSessionType.EOS> {
   public applicationId: string;
   public mergedAccounts: string[];
   public scope: string;
-
-  public refreshTimeout?: NodeJS.Timeout;
   private readonly basePayload: Record<string, string>;
 
   constructor(client: Client, data: EOSAuthData, clientSecret: string, basePayload: Record<string, string>) {
@@ -61,34 +59,20 @@ class EOSAuthSession extends AuthSession<AuthSessionType.EOS> {
     });
   }
 
-  public async refresh() {
-    const lifecycle = this.client.auth.lifecycle;
-    this.refreshLock.lock();
+  protected async renew(lifecycle: number) {
+    const response = await EOSAuthSession.authenticate(this.client, this.clientId, this.clientSecret, {
+      ...this.basePayload,
+      grant_type: 'refresh_token',
+      refresh_token: this.refreshToken,
+    });
+    this.ensureRefreshActive(lifecycle);
 
-    try {
-      clearTimeout(this.refreshTimeout);
-      this.refreshTimeout = undefined;
+    this.accessToken = response.access_token;
+    this.expiresAt = new Date(response.expires_at);
+    this.refreshToken = response.refresh_token;
+    this.refreshTokenExpiresAt = new Date(response.refresh_expires_at);
 
-      const response = await EOSAuthSession.authenticate(this.client, this.clientId, this.clientSecret, {
-        ...this.basePayload,
-        grant_type: 'refresh_token',
-        refresh_token: this.refreshToken,
-      });
-      if (lifecycle !== this.client.auth.lifecycle) throw new Error('Authentication refresh cancelled');
-
-      this.accessToken = response.access_token;
-      this.expiresAt = new Date(response.expires_at);
-      this.refreshToken = response.refresh_token;
-      this.refreshTokenExpiresAt = new Date(response.refresh_expires_at);
-
-      this.initRefreshTimeout();
-    } catch (error) {
-      this.refreshLock.unlock();
-      await this.client.auth.handleRefreshFailure(this, error);
-      throw error;
-    }
-
-    this.refreshLock.unlock();
+    this.initRefreshTimeout();
   }
 
   public initRefreshTimeout() {

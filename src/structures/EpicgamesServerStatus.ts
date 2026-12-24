@@ -1,6 +1,7 @@
 import Base from '../Base';
 import EpicgamesServerStatusComponent from './EpicgamesServerStatusComponent';
 import EpicgamesServerStatusIncident from './EpicgamesServerStatusIncident';
+import EpicgamesServerStatusScheduledMainteance from './EpicgamesServerStatusScheduledMainteance';
 import type { EpicgamesServerStatusData } from '../../resources/structs';
 import type Client from '../Client';
 
@@ -51,7 +52,7 @@ class EpicgamesServerStatus extends Base {
   /**
    * The status page's scheduled maintenances
    */
-  public scheduledMainteances: EpicgamesServerStatusIncident[];
+  public scheduledMainteances: EpicgamesServerStatusScheduledMainteance[];
 
   /**
    * @param client The main client
@@ -74,7 +75,7 @@ class EpicgamesServerStatus extends Base {
 
     this.incidents = data.incidents.map((i) => new EpicgamesServerStatusIncident(client, i));
 
-    this.scheduledMainteances = data.scheduled_maintenances.map((m) => new EpicgamesServerStatusIncident(client, m));
+    this.scheduledMainteances = data.scheduled_maintenances.map((m) => new EpicgamesServerStatusScheduledMainteance(client, m));
   }
 }
 

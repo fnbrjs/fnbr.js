@@ -23,8 +23,10 @@ class STOMPMessage {
   }
 
   public static fromString(message: string): STOMPMessage {
-    const [header, body] = message.split('\n\n');
-    const [command, ...rawHeaders] = header.split('\n');
+    const separator = /\r?\n\r?\n/.exec(message);
+    const header = separator ? message.slice(0, separator.index) : message;
+    const body = separator ? message.slice(separator.index + separator[0].length) : '';
+    const [command, ...rawHeaders] = header.split(/\r?\n/);
 
     const headers: StompMessageHeaderData = {};
     rawHeaders.forEach((h) => {

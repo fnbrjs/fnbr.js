@@ -12,9 +12,9 @@ class AsyncLock {
    * The lock promise
    */
   private lockPromise?: LockPromise;
-  constructor() {
-    this.lockPromise = undefined;
-  }
+
+  // Overlapping operations share one promise until the last holder releases it.
+  private holders = 0;
 
   /**
    * Whether this lock is active
@@ -34,6 +34,9 @@ class AsyncLock {
    * Activates this lock
    */
   public lock() {
+    this.holders += 1;
+    if (this.lockPromise) return;
+
     let resolve!: () => void;
     const promise = new Promise<void>((res) => {
       resolve = res;
@@ -46,7 +49,11 @@ class AsyncLock {
    * Deactivates this lock
    */
   public unlock() {
-    this.lockPromise?.resolve();
+    if (!this.lockPromise) return;
+    this.holders -= 1;
+    if (this.holders) return;
+
+    this.lockPromise.resolve();
     this.lockPromise = undefined;
   }
 }

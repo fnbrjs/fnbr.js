@@ -164,7 +164,8 @@ class HTTP extends Base {
   ): Promise<T> {
     const { lifecycle } = this.client.auth;
     const authSession = auth ? this.client.auth.sessions.get(auth) : undefined;
-    const isCurrentSession = () => auth && lifecycle === this.client.auth.lifecycle && this.client.auth.sessions.get(auth) === authSession;
+    const isCurrentSession = () => auth && lifecycle === this.client.auth.lifecycle
+      && this.client.auth.sessions.get(auth) === authSession;
 
     if (auth) {
       if (!authSession) throw new AuthenticationMissingError(auth);
@@ -186,8 +187,7 @@ class HTTP extends Base {
     } catch (err: unknown) {
       if (axios.isAxiosError<EpicgamesAPIErrorData>(err)) {
         const errorData = err.response?.data;
-        if (authRetries === 0 && auth && authSession && errorData && invalidTokenCodes.includes(errorData.errorCode)
-          && isCurrentSession()) {
+        if (authRetries === 0 && authSession && isCurrentSession() && errorData && invalidTokenCodes.includes(errorData.errorCode)) {
           // A different request may have already refreshed the rejected token.
           if (authSession.accessToken === accessToken) await authSession.refresh();
 

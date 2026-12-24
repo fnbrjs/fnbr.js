@@ -73,39 +73,45 @@ abstract class AuthSession<T extends AuthSessionType> extends Base {
    * Shares the current refresh with concurrent callers, including scheduled refreshes.
    */
   public refresh(): Promise<void> {
-    if (!this.refreshPromise) {
-      this.refreshPromise = this.runRefresh().finally(() => {
-        this.refreshPromise = undefined;
-      });
-    }
+    if (this.refreshPromise) return this.refreshPromise;
 
-    return this.refreshPromise;
-  }
-
-  private async runRefresh() {
     const { lifecycle } = this.client.auth;
     this.refreshLock.lock();
     clearTimeout(this.refreshTimeout);
     this.refreshTimeout = undefined;
 
-    try {
-      // Store the shared promise before a synchronous http:request listener can call refresh again.
-      await Promise.resolve();
-      if (lifecycle !== this.client.auth.lifecycle) throw new Error('Authentication refresh cancelled');
+    // Publish the shared promise before http:request listeners can reenter refresh().
+    this.refreshPromise = Promise.resolve().then(() => this.runRefresh(lifecycle));
+    return this.refreshPromise;
+  }
 
-      await this.renew();
+  private async runRefresh(lifecycle: number) {
+    try {
+      // Release waiting requests before invalid-token recovery can restart the client.
+      try {
+        this.ensureRefreshActive(lifecycle);
+        await this.renew(lifecycle);
+      } finally {
+        this.refreshLock.unlock();
+      }
     } catch (error) {
-      this.refreshLock.unlock();
       if (this.type !== AuthSessionType.FortniteClientCredentials) {
         await this.client.auth.handleRefreshFailure(this, error);
       }
       throw error;
+    } finally {
+      this.refreshPromise = undefined;
     }
-
-    this.refreshLock.unlock();
   }
 
-  protected abstract renew(): Promise<void>;
+  protected ensureRefreshActive(lifecycle: number) {
+    const { auth } = this.client;
+    if (lifecycle !== auth.lifecycle || !auth.sessions.some((session: AuthSession<AuthSessionType>) => session === this)) {
+      throw new Error('Authentication refresh cancelled');
+    }
+  }
+
+  protected abstract renew(lifecycle: number): Promise<void>;
 }
 
 export default AuthSession;

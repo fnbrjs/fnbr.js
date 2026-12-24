@@ -59,14 +59,13 @@ class EOSAuthSession extends AuthSession<AuthSessionType.EOS> {
     });
   }
 
-  protected async renew() {
-    const { lifecycle } = this.client.auth;
+  protected async renew(lifecycle: number) {
     const response = await EOSAuthSession.authenticate(this.client, this.clientId, this.clientSecret, {
       ...this.basePayload,
       grant_type: 'refresh_token',
       refresh_token: this.refreshToken,
     });
-    if (lifecycle !== this.client.auth.lifecycle) throw new Error('Authentication refresh cancelled');
+    this.ensureRefreshActive(lifecycle);
 
     this.accessToken = response.access_token;
     this.expiresAt = new Date(response.expires_at);

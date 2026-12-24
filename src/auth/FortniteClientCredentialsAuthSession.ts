@@ -50,8 +50,7 @@ class FortniteClientCredentialsAuthSession extends AuthSession<AuthSessionType.F
     });
   }
 
-  protected async renew() {
-    const { lifecycle } = this.client.auth;
+  protected async renew(lifecycle: number) {
     const response = await this.client.http.epicgamesRequest<FortniteClientCredentialsAuthData>({
       method: 'POST',
       url: Endpoints.OAUTH_TOKEN_CREATE,
@@ -64,7 +63,7 @@ class FortniteClientCredentialsAuthSession extends AuthSession<AuthSessionType.F
         token_type: 'eg1',
       }).toString(),
     });
-    if (lifecycle !== this.client.auth.lifecycle) throw new Error('Authentication refresh cancelled');
+    this.ensureRefreshActive(lifecycle);
 
     this.accessToken = response.access_token;
     this.expiresAt = new Date(response.expires_at);

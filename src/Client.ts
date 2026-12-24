@@ -29,7 +29,7 @@ import EventTimeoutError from './exceptions/EventTimeoutError';
 import FortniteServerStatus from './structures/FortniteServerStatus';
 import EpicgamesServerStatus from './structures/EpicgamesServerStatus';
 import TournamentManager from './managers/TournamentManager';
-import { AuthSessionStoreKey } from '../resources/enums';
+import { AuthSessionStoreKey, RetryDecision } from '../resources/enums';
 import { connectionRetryDelays } from '../resources/constants';
 import EpicgamesAPIError from './exceptions/EpicgamesAPIError';
 import RetryAbandonedError from './exceptions/RetryAbandonedError';
@@ -390,8 +390,9 @@ class Client extends EventEmitter {
    */
   public async initParty(createNew = true, forceNew = true) {
     const previousParty = this.party;
+    const { publicConnectionId } = this.stomp;
     const party = await this.getClientParty();
-    if (this.party !== previousParty) return;
+    if (this.party !== previousParty || this.stomp.publicConnectionId !== publicConnectionId) return;
 
     if (!forceNew && party && previousParty?.id === party.id && previousParty.eosId === party.eosId) {
       // Hidden members are tracked locally and aren't included in the lobby response.
@@ -403,21 +404,22 @@ class Client extends EventEmitter {
     this.party = party;
     if (!forceNew && party) {
       try {
-        const { publicConnectionId } = this.requireEOSPartyConnections();
-        await this.eosParty.connect(party.eosId, publicConnectionId);
-        if (this.party === party) this.startEOSPartyKeepAlive(party.eosId);
+        await this.eosParty.connect(party.eosId, this.requireEOSPartyConnections().publicConnectionId);
+        if (this.party !== party || this.stomp.publicConnectionId !== publicConnectionId) return;
+        this.startEOSPartyKeepAlive(party.eosId);
         return;
       } catch (error) {
         if (!createNew || !(error instanceof EpicgamesAPIError) || error.httpStatus !== 404) throw error;
-        if (this.party !== party) return;
+        if (this.party !== party || this.stomp.publicConnectionId !== publicConnectionId) return;
         this.party = undefined;
       }
     }
 
     if (createNew) {
-      if (this.party) await this.party.leave(false, false);
+      if (this.party) await this.leaveCurrentParty(this.party);
       else await this.destroyParty();
 
+      if (this.stomp.publicConnectionId !== publicConnectionId) return;
       await this.createParty();
     }
   }
@@ -734,6 +736,15 @@ class Client extends EventEmitter {
     if (status) this.config.defaultStatus = status;
     if (onlineType) this.config.defaultOnlineType = onlineType;
 
+    const { party } = this;
+    const { privateConnectionId } = this.stomp;
+    await this.updatePublicPresence();
+    if (this.party !== party || this.stomp.privateConnectionId !== privateConnectionId) return;
+
+    await this.stomp.patchInternalPresence(this.config.defaultOnlineType, party);
+  }
+
+  private async updatePublicPresence() {
     let props: EOSPresencePropsInGame = {
       EOS_Platform: this.config.platform,
       EOS_IntegratedPlatform: 'EGS',
@@ -788,12 +799,10 @@ class Client extends EventEmitter {
     }
 
     await this.stomp.patchPresence(
-      status || this.config.defaultStatus || (this.party && `Lobby - ${this.party.size} / ${this.party.maxSize}`) || 'Playing Battle Royale',
+      this.config.defaultStatus || (this.party && `Lobby - ${this.party.size} / ${this.party.maxSize}`) || 'Playing Battle Royale',
       props,
-      onlineType || this.config.defaultOnlineType,
+      this.config.defaultOnlineType,
     );
-
-    await this.stomp.patchInternalPresence(onlineType || this.config.defaultOnlineType, this.party);
   }
 
   /**
@@ -834,7 +843,7 @@ class Client extends EventEmitter {
     const { privateConnectionId, publicConnectionId } = this.requireEOSPartyConnections();
     if (this.config.partyBuildId === undefined) await this.fetchPartyBuildId();
 
-    if (this.party) await this.party.leave(false, false);
+    if (this.party) await this.leaveCurrentParty(this.party);
     this.partyLock.lock();
 
     try {
@@ -872,7 +881,7 @@ class Client extends EventEmitter {
 
     const partyConfig = this.resolvePartyConfig(config);
 
-    if (this.party) await this.party.leave(false, false);
+    if (this.party) await this.leaveCurrentParty(this.party);
 
     this.partyLock.lock();
     try {
@@ -911,7 +920,52 @@ class Client extends EventEmitter {
    */
   public async leaveParty(createNew = true) {
     if (!this.party) throw new PartyNotFoundError();
-    return this.party.leave(createNew);
+    await this.leaveCurrentParty(this.party, createNew);
+    if (createNew) await this.createParty();
+  }
+
+  private async leaveCurrentParty(party: ClientParty, switching = true) {
+    const { lifecycle } = this.auth;
+
+    // A roster refresh can replace the object without changing either party ID.
+    const isCurrent = () => this.auth.lifecycle === lifecycle
+      && this.party?.id === party.id && this.party.eosId === party.eosId;
+
+    this.partyLock.lock();
+    try {
+      await this.http.epicgamesRequest({
+        method: 'DELETE',
+        url: `${Endpoints.BR_PARTY}/parties/${party.id}/members/${this.user.self!.id}`,
+      }, AuthSessionStoreKey.Fortnite, () => (isCurrent() ? RetryDecision.Retry : RetryDecision.Abandon));
+
+      if (!isCurrent()) throw new PartyNotFoundError();
+      try {
+        await this.eosParty.removeMember(party.eosId);
+      } catch (error) {
+        // Removing the last Fortnite member can disband the linked EOS party first.
+        if (!(error instanceof EpicgamesAPIError)
+          || error.code !== 'errors.com.epicgames.social.party.party_not_found') throw error;
+      }
+
+      if (!isCurrent()) throw new PartyNotFoundError();
+      this.party = undefined;
+
+      if (switching) {
+        await this.stomp.patchInternalPresence(this.config.defaultOnlineType);
+        if (this.party || this.auth.lifecycle !== lifecycle) throw new PartyNotFoundError();
+      } else {
+        // Both presence updates must finish before releasing the lock, even if one fails.
+        const results = await Promise.allSettled([
+          this.updatePublicPresence(),
+          this.stomp.patchInternalPresence(this.config.defaultOnlineType),
+        ]);
+        for (const result of results) {
+          if (result.status === 'rejected') throw result.reason;
+        }
+      }
+    } finally {
+      this.partyLock.unlock();
+    }
   }
 
   /**

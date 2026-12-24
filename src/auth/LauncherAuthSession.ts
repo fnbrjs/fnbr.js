@@ -69,8 +69,7 @@ class LauncherAuthSession extends AuthSession<AuthSessionType.Launcher> {
     });
   }
 
-  protected async renew() {
-    const { lifecycle } = this.client.auth;
+  protected async renew(lifecycle: number) {
     const response = await this.client.http.epicgamesRequest<LauncherAuthData>({
       method: 'POST',
       url: Endpoints.OAUTH_TOKEN_CREATE,
@@ -84,7 +83,7 @@ class LauncherAuthSession extends AuthSession<AuthSessionType.Launcher> {
         token_type: 'eg1',
       }).toString(),
     });
-    if (lifecycle !== this.client.auth.lifecycle) throw new Error('Authentication refresh cancelled');
+    this.ensureRefreshActive(lifecycle);
 
     this.accessToken = response.access_token;
     this.expiresAt = new Date(response.expires_at);
@@ -100,6 +99,7 @@ class LauncherAuthSession extends AuthSession<AuthSessionType.Launcher> {
       token: this.refreshToken,
     });
 
+    this.ensureRefreshActive(lifecycle);
     this.initRefreshTimeout();
   }
 

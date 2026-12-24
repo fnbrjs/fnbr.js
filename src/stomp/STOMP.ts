@@ -322,6 +322,7 @@ class STOMP extends Base {
             break;
         }
       } catch (error) {
+        if (data.type.startsWith('party.v2.') && this.connection !== connection) return;
         const errorString = error instanceof Error ? `${error.name} - ${error.message}` : String(error);
 
         this.client.debug(`[STOMP] Error while processing ${data.type}: ${errorString}`);
@@ -421,11 +422,14 @@ class STOMP extends Base {
 
     if (conversation.type !== 'epic_party' || this.client.config.disablePartyService) return;
 
+    const { connection } = this;
+    await this.client.partyLock.wait();
+    if (this.connection !== connection) return;
+
     const id = data.id ?? `${message.senderId}:${message.time}`;
     if (this.handledMessages.hasHandled(id)) return;
     this.handledMessages.markHandled(id);
 
-    await this.client.partyLock.wait();
     const eosPartyId = conversation.conversationId.replace(/^ep-/, '');
     if (!this.client.party || this.client.party.eosId !== eosPartyId
       || message.senderId === this.client.user.self!.id) return;
@@ -492,16 +496,19 @@ class STOMP extends Base {
     });
   }
 
-  private async runPartyTransition<T>(transition: () => T): Promise<T | undefined> {
-    if (this.client.config.disablePartyService) return undefined;
+  private async runPartyTransition(transition: (connection: WS) => void | Promise<void>) {
+    const { connection } = this;
+    if (!connection || this.client.config.disablePartyService) return;
 
     await this.partyEventQueue.wait();
     try {
+      if (this.connection !== connection) return;
       await this.client.partyLock.wait();
+      if (this.connection !== connection || this.client.config.disablePartyService) return;
+
       this.client.partyLock.lock();
       try {
-        if (this.client.config.disablePartyService) return undefined;
-        return await transition();
+        await transition(connection);
       } finally {
         this.client.partyLock.unlock();
       }
@@ -519,10 +526,11 @@ class STOMP extends Base {
   }
 
   private async handlePartyMemberJoined(payload: EOSPartyMemberUpdateData) {
-    await this.runPartyTransition(async () => {
+    await this.runPartyTransition(async (connection) => {
       const party = this.getCurrentParty(payload);
       if (!party) return;
 
+      const isCurrent = () => this.connection === connection && this.client.party === party;
       const data: FortnitePartyMemberData = {
         id: payload.account_id,
         account_id: payload.account_id,
@@ -544,15 +552,23 @@ class STOMP extends Base {
       const member = party.members.get(memberId)!;
       member.updateEOSData(payload);
       this.client.xmpp.metadataStore.flushMemberMetadata(party, member);
+      if (!isCurrent()) return;
 
-      if (memberId === this.client.user.self!.id) await party.me.sendPatch(party.me.meta.schema);
+      if (memberId === this.client.user.self!.id) {
+        await party.me.sendPatch(party.me.meta.schema);
+        if (!isCurrent()) return;
+      }
 
-      if (!member.displayName) await member.fetch();
+      if (!member.displayName) {
+        await member.fetch();
+        if (!isCurrent()) return;
+      }
 
       await this.client.setStatus();
+      if (!isCurrent()) return;
       this.client.emit('party:member:joined', member);
 
-      if (party.me.isLeader) await party.refreshSquadAssignments();
+      if (isCurrent() && party.me?.isLeader) await party.refreshSquadAssignments();
     });
   }
 
@@ -570,7 +586,7 @@ class STOMP extends Base {
     payload: EOSPartyMemberUpdateData,
     event: 'party:member:left' | 'party:member:expired' | 'party:member:kicked' = 'party:member:left',
   ) {
-    await this.runPartyTransition(async () => {
+    await this.runPartyTransition(async (connection) => {
       if (!payload || typeof payload.account_id !== 'string') return;
       const party = this.getCurrentParty(payload);
       if (!party) return;
@@ -582,15 +598,17 @@ class STOMP extends Base {
       party.members.delete(member.id);
 
       await this.client.initParty(this.client.config.createParty, false);
+      if (this.connection !== connection) return;
+
       const currentParty = this.client.party;
       if (!currentParty) {
         await this.client.setStatus();
-        if (event === 'party:member:kicked') return;
+        if (this.connection !== connection || event === 'party:member:kicked') return;
       }
 
       this.client.emit(event, member);
 
-      if (!currentParty || this.client.party !== currentParty) return;
+      if (this.connection !== connection || !currentParty || this.client.party !== currentParty) return;
       if (currentParty.id !== party.id || currentParty.eosId !== party.eosId) return;
       if (currentParty.me?.isLeader && payload.account_id !== this.client.user.self!.id) {
         await currentParty.refreshSquadAssignments();

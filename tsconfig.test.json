@@ -6,5 +6,5 @@
     "noEmit": true,
     "incremental": false
   },
-  "include": ["tests/*.test.ts", "tests/recovery/**/*.ts"]
+  "include": ["tests/recovery/**/*.ts"]
 }

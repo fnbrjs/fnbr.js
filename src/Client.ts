@@ -434,12 +434,15 @@ class Client extends EventEmitter {
 
     // Let the previous rebind finish before binding the party to a different connection.
     if (this.partyRecovery && this.partyRecovery.publicConnectionId !== publicConnectionId) {
+      const { party } = this;
       try {
         await this.partyRecovery.promise;
       } catch {
         // The previous connection handles its own recovery failure.
       }
+
       if (this.stomp.publicConnectionId !== publicConnectionId || !this.xmpp.isConnected) return;
+      if (party && this.party !== party) return;
     }
 
     if (!this.partyRecovery) {

@@ -783,6 +783,34 @@ export interface StatsInputTypeData {
   ltm: StatsPlaylistTypeData;
 }
 
+/** A ranked season for a single queue. Times are ISO 8601 strings from Epic. */
+export interface RankedTrack {
+  gameId: string;
+  trackguid: string;
+  rankingType: string;
+  beginTime: string;
+  endTime: string;
+  divisionCount: number;
+  leaderboardTrackingEventId?: string;
+  metadata?: Record<string, unknown>;
+}
+
+/** A player's progress on one ranked track, keyed by the track's `trackguid`. */
+export interface RankedProgress {
+  gameId: string;
+  trackguid: string;
+  accountId: string;
+  rankingType: string;
+  /** Epic may return the Unix epoch for an unplayed track. */
+  lastUpdated: string;
+  currentDivision: number;
+  highestDivision: number;
+  /** Fraction of the current division completed, e.g. 0.19 for 19%. */
+  promotionProgress: number;
+  currentPlayerRanking?: number | null;
+  rankingRating?: number;
+}
+
 export interface StatsData {
   all: StatsInputTypeData;
   keyboardmouse: StatsInputTypeData;

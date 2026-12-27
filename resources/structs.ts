@@ -19,7 +19,7 @@ import type PartyMessage from '../src/structures/party/PartyMessage';
 import type ReceivedPartyInvitation from '../src/structures/party/ReceivedPartyInvitation';
 import type User from '../src/structures/user/User';
 import type {
-  EpicgamesOAuthData, STWMissionAlertData, STWMissionData, STWProfileLockerSlotData,
+  EpicgamesOAuthData, FortniteVersionResponse, STWMissionAlertData, STWMissionData, STWProfileLockerSlotData,
   STWTheaterData, TournamentWindowTemplateData,
 } from './httpResponses';
 import type ReceivedFriendMessage from '../src/structures/friend/ReceivedFriendMessage';
@@ -29,6 +29,8 @@ import type FortniteAuthSession from '../src/auth/FortniteAuthSession';
 import type LauncherAuthSession from '../src/auth/LauncherAuthSession';
 import type FortniteClientCredentialsAuthSession from '../src/auth/FortniteClientCredentialsAuthSession';
 import type EOSAuthSession from '../src/auth/EOSAuthSession';
+
+export type { FortniteVersionResponse };
 
 export type FortnitePartyMemberSchema = Partial<typeof defaultPartyMemberMeta>;
 export type FortnitePartySchema = Partial<typeof defaultPartyMeta> & {
@@ -395,6 +397,13 @@ export interface ClientConfig {
    * Supplying a value disables discovery and preserves the value as provided.
    */
   partyBuildId?: string;
+
+  /**
+   * The Fortnite build returned by {@link Client#getFortniteVersion}. A build supplied at construction stays pinned.
+   * Otherwise the client fetches the build on first use and refreshes it on demand after one hour.
+   * Call {@link Client#invalidateFortniteVersion} before replacing an automatically populated build at runtime.
+   */
+  fortniteVersion?: FortniteVersionResponse;
 
   /**
    * Whether a confirmed invalid refresh token should trigger one fresh login for a ready client.
@@ -1256,6 +1265,28 @@ export interface AssistedChallengeMeta {
 export type Region = 'EU' | 'NAE' | 'NAW' | 'BR' | 'ME' | 'ASIA' | 'OCE';
 
 export type FullPlatform = 'Windows' | 'Android' | 'PS4' | 'XboxOne' | 'XSX' | 'PS5' | 'Switch' | 'Windows' | 'Mac';
+
+export interface CreativeDiscoveryOptions {
+  /**
+   * The surface to fetch. Defaults to CreativeDiscoverySurface_Browse
+   */
+  surfaceName?: string;
+
+  /**
+   * The matchmaking region. Defaults to EU
+   */
+  region?: Region;
+
+  /**
+   * The language of the surface. Defaults to the client's language
+   */
+  language?: Language;
+
+  /**
+   * The platform to request the surface for. Defaults to Windows
+   */
+  platform?: FullPlatform;
+}
 
 export type SentMessageType = 'PARTY' | 'FRIEND';
 

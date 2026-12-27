@@ -55,6 +55,7 @@ export interface TournamentsResponse {
   templates: TournamentWindowTemplateData[];
   resolvedWindowLocations?: Record<string, string[]>;
   leaderboardDefs?: LeaderboardDef[];
+  scoringRuleSets?: Record<string, TournamentWindowTemplateScoringRule[]>;
   payoutTables?: Record<string, TournamentWindowTemplatePayoutTable[]>;
 }
 
@@ -87,6 +88,7 @@ export interface TournamentWindowScoreLocation {
 export interface TournamentWindowResolvedData {
   locations: string[];
   leaderboardDef?: LeaderboardDef;
+  scoringRules?: TournamentWindowTemplateScoringRule[];
   payoutTableId?: string;
   payoutTable?: TournamentWindowTemplatePayoutTable[];
 }
@@ -364,15 +366,62 @@ export interface CreativeIslandData {
   moderationStatus: string;
 }
 
+export interface FortniteVersionResponse {
+  app: string;
+  serverDate: string;
+  overridePropertiesVersion: string;
+  cln: string;
+  build: string;
+  moduleName: string;
+  buildDate: string;
+  version: string;
+  branch: string;
+  modules: Record<string, unknown>;
+}
+
+export interface CreativeDiscoveryResult {
+  linkCode: string;
+  refId?: string | null;
+  isVisible: boolean;
+  lockStatus: string;
+  lockStatusReason?: string;
+  isFavorite: boolean;
+  favoriteStatus?: string;
+  isBookmarked?: boolean;
+  lastVisited?: string | null;
+  globalCCU?: number | null;
+  likePercent?: number | null;
+}
+
 export interface CreativeDiscoveryPanel {
-  PanelName: string;
-  Pages: {
-    results: {
-      linkData: CreativeIslandData;
-      isFavorite: boolean;
-    }[];
+  panelName: string;
+  panelNativeDisplayName?: string | null;
+  panelDisplayName?: string | null;
+  panelSubtitle?: string | null;
+  featureTags?: string[] | null;
+  analyticsId?: string | null;
+  panelType?: string;
+  playHistoryType?: string | null;
+  panelContexts?: Record<string, unknown>;
+  uri?: string | null;
+  panelSortKey?: string | number | null;
+  firstPage?: {
+    results: CreativeDiscoveryResult[];
     hasMore: boolean;
-  }[];
+    panelTargetName?: string | null;
+    pageMarker?: string | null;
+    panelContexts?: Record<string, unknown> | null;
+  };
+}
+
+export interface CreativeDiscoverySurface {
+  testName?: string;
+  testVariantName?: string;
+  testAnalyticsId?: string;
+  testVariantAnalyticsId?: string;
+  panels: CreativeDiscoveryPanel[];
+  surfaceContexts?: Record<string, unknown>;
+  filterCatalog?: Record<string, unknown> | null;
 }
 
 export interface STWProfileItemData {

@@ -15,8 +15,9 @@ dist/
 # Docs
 docs.json
 
-# Testing scripts
+# Local scripts
 test.js
+/local/
 
 # Documentation files
 docs/

@@ -1,7 +1,7 @@
 import { EventEmitter } from 'events';
 import Enums from '../enums/Enums';
 import {
-  consoleQuestion, toFortniteLobbyId, toEOSPartyId, parseBlurlStream, parseM3U8File,
+  chunk, consoleQuestion, toFortniteLobbyId, toEOSPartyId, parseBlurlStream, parseM3U8File,
 } from './util/Util';
 import Auth from './auth/Auth';
 import Http from './http/HTTP';
@@ -31,6 +31,7 @@ import EpicgamesServerStatus from './structures/EpicgamesServerStatus';
 import TournamentManager from './managers/TournamentManager';
 import { AuthSessionStoreKey } from '../resources/enums';
 import { connectionRetryDelays } from '../resources/constants';
+import AuthenticationMissingError from './exceptions/AuthenticationMissingError';
 import EpicgamesAPIError from './exceptions/EpicgamesAPIError';
 import RetryAbandonedError from './exceptions/RetryAbandonedError';
 import UserManager from './managers/UserManager';
@@ -42,12 +43,12 @@ import ChatManager from './managers/ChatManager';
 import FriendPresence from './structures/friend/FriendPresence';
 import type {
   BlurlStreamData, CreativeIslandData,
-  BlurlStreamMasterPlaylistData, CreativeDiscoveryPanel,
+  BlurlStreamMasterPlaylistData, FortniteVersionResponse, CreativeDiscoverySurface,
   FortniteMatchmakingResponse,
 } from '../resources/httpResponses';
 import type {
   ClientOptions, ClientConfig, ClientEvents, FortnitePartyConfig, FortnitePartyOptions, Schema,
-  Region, BlurlStream, Language, FortnitePartyData, EOSPartyData,
+  CreativeDiscoveryOptions, BlurlStream, Language, FortnitePartyData, EOSPartyData,
   PresenceOnlineType, BRAccountLevelData,
   EOSPresencePropsInGame,
 } from '../resources/structs';
@@ -154,6 +155,8 @@ class Client extends EventEmitter {
   private eosPartyKeepAliveTimer?: NodeJS.Timeout;
   private statusUpdateTimer?: NodeJS.Timeout;
   private partyRecovery?: Promise<void>;
+  private fortniteVersionExpiresAt?: number;
+  private discoveryAccess?: { stream: string; token: string };
 
   /**
    * @param config The client's configuration options
@@ -188,6 +191,7 @@ class Client extends EventEmitter {
       restRetryLimit: 1,
       handleRatelimits: true,
       partyBuildId: undefined,
+      fortniteVersion: undefined,
       restartOnInvalidRefresh: false,
       language: 'en',
       friendOnlineConnectionTimeout: 30000,
@@ -353,6 +357,7 @@ class Client extends EventEmitter {
    */
   public async logout() {
     this.auth.lifecycle += 1;
+    this.invalidateFortniteVersion();
     this.auth.clearRefreshTimeouts();
     this.partyRecovery = undefined;
     if (this.statusUpdateTimer) {
@@ -1136,6 +1141,43 @@ class Client extends EventEmitter {
   /* -------------------------------------------------------------------------- */
 
   /**
+   * Fetches Epic's current Fortnite build information without changing the configured version.
+   * @throws {AxiosError}
+   */
+  public async getFortniteVersion(): Promise<FortniteVersionResponse> {
+    return this.http.request<FortniteVersionResponse>({
+      method: 'GET',
+      url: Endpoints.FORTNITE_VERSION,
+    });
+  }
+
+  /**
+   * Discards the automatically populated version and associated Discover access.
+   * The next version-dependent call resolves it again. Explicit versions stay pinned.
+   */
+  public invalidateFortniteVersion() {
+    if (this.fortniteVersionExpiresAt !== undefined) {
+      this.config.fortniteVersion = undefined;
+      this.fortniteVersionExpiresAt = undefined;
+    }
+
+    this.discoveryAccess = undefined;
+  }
+
+  private async populateFortniteVersion(): Promise<FortniteVersionResponse> {
+    if (this.fortniteVersionExpiresAt !== undefined && Date.now() >= this.fortniteVersionExpiresAt) {
+      this.invalidateFortniteVersion();
+    }
+
+    if (!this.config.fortniteVersion) {
+      this.config.fortniteVersion = await this.getFortniteVersion();
+      this.fortniteVersionExpiresAt = Date.now() + 60 * 60 * 1000;
+    }
+
+    return this.config.fortniteVersion;
+  }
+
+  /**
    * Fetches the current Fortnite server status (lightswitch)
    * @throws {EpicgamesAPIError}
    */
@@ -1461,47 +1503,96 @@ class Client extends EventEmitter {
    * @throws {EpicgamesAPIError}
    */
   public async getCreativeIsland(code: string): Promise<CreativeIslandData> {
-    let islandInfo;
-    try {
-      islandInfo = await this.http.epicgamesRequest({
-        method: 'GET',
-        url: `${Endpoints.CREATIVE_ISLAND_LOOKUP}/${code}`,
-      }, AuthSessionStoreKey.Fortnite);
-    } catch (e) {
-      if (e instanceof EpicgamesAPIError && e.code === 'errors.com.epicgames.links.no_active_version') {
-        throw new CreativeIslandNotFoundError(code);
-      }
+    const [island] = await this.getCreativeIslands([code]);
+    if (!island) throw new CreativeIslandNotFoundError(code);
 
-      throw e;
-    }
-
-    return islandInfo;
+    return island;
   }
 
   /**
-   * Fetches the creative discovery surface
-   * @param gameVersion The current game version (MAJOR.MINOR)
+   * Looks up Creative islands in batches. Duplicate codes are requested once.
+   * Epic may omit unavailable links and return the others in any order.
+   * @param codes Island codes to resolve
    * @throws {EpicgamesAPIError}
    */
-  // kept for backwards compatibility
+  public async getCreativeIslands(codes: string[]): Promise<CreativeIslandData[]> {
+    const islands: CreativeIslandData[] = [];
 
-  public async getCreativeDiscoveryPanels(gameVersion = '19.40', region: Region): Promise<CreativeDiscoveryPanel[]> {
-    const creativeDiscovery = await this.http.epicgamesRequest({
-      method: 'POST',
-      url: `${Endpoints.CREATIVE_DISCOVERY}/${this.user.self!.id}?appId=Fortnite`,
-      headers: {
-        'Content-Type': 'application/json',
-        'User-Agent': `Fortnite/++Fortnite+Release-${gameVersion}-CL-00000000 Windows/10.0.19044.1.768.64bit`,
-      },
-      data: {
-        surfaceName: 'CreativeDiscoverySurface_Frontend',
-        revision: -1,
-        partyMemberIds: [this.user.self!.id],
-        matchmakingRegion: region,
-      },
+    for (const batch of chunk([...new Set(codes)], 100)) {
+      const links = await this.http.epicgamesRequest<CreativeIslandData[]>({
+        method: 'POST',
+        url: Endpoints.CREATIVE_ISLAND_LOOKUP,
+        params: { ignoreFailures: true },
+        headers: { 'Content-Type': 'application/json' },
+        data: batch.map((mnemonic) => ({ mnemonic, type: '', filter: false, v: '' })),
+      }, AuthSessionStoreKey.Fortnite);
+
+      islands.push(...links);
+    }
+
+    return islands;
+  }
+
+  private async getCreativeDiscoveryAccessToken(stream: string) {
+    const { token } = await this.http.epicgamesRequest<{ token: string }>({
+      method: 'GET',
+      url: `${Endpoints.CREATIVE_DISCOVERY_ACCESS}/${encodeURIComponent(stream)}`,
     }, AuthSessionStoreKey.Fortnite);
 
-    return creativeDiscovery;
+    return token;
+  }
+
+  /**
+   * Fetches a Discover V2 surface as returned by Epic, including its first pages and pagination markers.
+   * Use {@link Client#getCreativeIslands} to resolve selected link codes separately.
+   * @param options Surface, region, language and platform to request
+   * @throws {AuthenticationMissingError} The client is not logged in
+   * @throws {EpicgamesAPIError}
+   */
+  public async getCreativeDiscoveryPanels(options: CreativeDiscoveryOptions = {}): Promise<CreativeDiscoverySurface> {
+    const playerId = this.user.self?.id;
+    if (!playerId) throw new AuthenticationMissingError(AuthSessionStoreKey.Fortnite);
+
+    const { branch } = await this.populateFortniteVersion();
+    const stream = `++Fortnite+${branch}`;
+    const surfaceName = options.surfaceName ?? 'CreativeDiscoverySurface_Browse';
+
+    const request = async (retry: boolean): Promise<CreativeDiscoverySurface> => {
+      if (this.discoveryAccess?.stream !== stream) {
+        const token = await this.getCreativeDiscoveryAccessToken(stream);
+        this.discoveryAccess = { stream, token };
+      }
+
+      const access = this.discoveryAccess;
+      try {
+        return await this.http.epicgamesRequest<CreativeDiscoverySurface>({
+          method: 'POST',
+          url: `${Endpoints.CREATIVE_DISCOVERY}/${encodeURIComponent(surfaceName)}`,
+          params: { appId: 'Fortnite', stream },
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Epic-Access-Token': access.token,
+          },
+          data: {
+            playerId,
+            partyMemberIds: [playerId],
+            locale: options.language ?? this.config.language,
+            matchmakingRegion: options.region ?? 'EU',
+            platform: options.platform ?? 'Windows',
+            numLocalPlayers: 1,
+          },
+        }, AuthSessionStoreKey.Fortnite);
+      } catch (error) {
+        if (error instanceof EpicgamesAPIError && error.code === 'errors.com.epicgames.failed_surface_token_validation') {
+          if (this.discoveryAccess === access) this.discoveryAccess = undefined;
+          if (retry) return request(false);
+        }
+
+        throw error;
+      }
+    };
+
+    return request(true);
   }
 }
 

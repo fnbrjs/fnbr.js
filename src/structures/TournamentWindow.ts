@@ -70,10 +70,11 @@ class TournamentWindow {
   public resolvedLocations: string[];
 
   /**
-   * Leaderboard definitions with their payout tables
+   * Leaderboard definitions with their scoring rules and payout tables
    */
   public leaderboardDefs: Array<{
     leaderboardDefId: string;
+    scoringRules?: TournamentWindowTemplateScoringRule[];
     payoutTableId?: string;
     payoutTable?: TournamentWindowTemplatePayoutTable[];
   }>;
@@ -141,7 +142,7 @@ class TournamentWindow {
   public liveSessionAttributes?: string[];
 
   /**
-   * The tournament windows's scoring rules
+   * The main leaderboard's scoring rules, or legacy inline template rules
    */
   public scoringRules?: TournamentWindowTemplateScoringRule[];
 
@@ -186,6 +187,7 @@ class TournamentWindow {
       if (data.leaderboardDef) {
         this.leaderboardDefs.push({
           leaderboardDefId: data.leaderboardDef.leaderboardDefId,
+          scoringRules: data.scoringRules,
           payoutTableId: data.payoutTableId,
           payoutTable: data.payoutTable,
         });
@@ -202,11 +204,16 @@ class TournamentWindow {
     this.teammateEligibility = windowData.teammateEligibility;
     this.metadata = windowData.metadata;
 
+    const mainIndex = this.scoreLocations.findIndex((location) => location.isMainWindowLeaderboard);
+    const leaderboard = mainIndex === -1
+      ? resolvedData?.find((data) => data.scoringRules?.length)
+      : resolvedData?.[mainIndex];
+
     // Template data
     this.playlistId = tournamentWindowTemplateData?.playlistId;
     this.matchCap = tournamentWindowTemplateData?.matchCap;
     this.liveSessionAttributes = tournamentWindowTemplateData?.liveSessionAttributes;
-    this.scoringRules = tournamentWindowTemplateData?.scoringRules;
+    this.scoringRules = leaderboard?.scoringRules?.length ? leaderboard.scoringRules : tournamentWindowTemplateData?.scoringRules;
     this.tiebreakerFormula = tournamentWindowTemplateData?.tiebreakerFormula;
     this.payoutTable = tournamentWindowTemplateData?.payoutTable;
   }

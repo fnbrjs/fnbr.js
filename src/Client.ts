@@ -49,7 +49,7 @@ import type {
 import type {
   ClientOptions, ClientConfig, ClientEvents, FortnitePartyConfig, FortnitePartyOptions, Schema,
   CreativeDiscoveryOptions, BlurlStream, Language, FortnitePartyData, EOSPartyData,
-  PresenceOnlineType, BRAccountLevelData,
+  PresenceOnlineType, BRAccountLevelData, RankedTrack, RankedProgress,
   EOSPresencePropsInGame,
 } from '../resources/structs';
 
@@ -1300,6 +1300,48 @@ class Client extends EventEmitter {
   /* -------------------------------------------------------------------------- */
   /*                           FORTNITE BATTLE ROYALE                           */
   /* -------------------------------------------------------------------------- */
+
+  /**
+   * Lists Fortnite ranked tracks, including past seasons when no filters are specified.
+   * @param options Filter by Epic ranking type or by tracks ending after a given date
+   * @throws {EpicgamesAPIError}
+   */
+  public async getRankedTracks(options: { rankingType?: string; endsAfter?: Date } = {}): Promise<RankedTrack[]> {
+    return this.http.epicgamesRequest<RankedTrack[]>({
+      method: 'GET',
+      url: `${Endpoints.RANKED}/tracks/query`,
+      params: { rankingType: options.rankingType, endsAfter: options.endsAfter?.toISOString() },
+    }, AuthSessionStoreKey.Fortnite);
+  }
+
+  /**
+   * Lists the ranked tracks active at a given instant.
+   * @param at Defaults to the current time
+   * @throws {EpicgamesAPIError}
+   */
+  public async getActiveRankedTracks(at = new Date()): Promise<RankedTrack[]> {
+    return this.http.epicgamesRequest<RankedTrack[]>({
+      method: 'GET',
+      url: `${Endpoints.RANKED}/tracks/activeBy/${at.toISOString()}`,
+    }, AuthSessionStoreKey.Fortnite);
+  }
+
+  /**
+   * Fetches a player's ranked progress across modes and seasons in one request.
+   * Match each trackguid with {@link Client#getRankedTracks} for season dates.
+   * @param user Epic account ID or display name
+   * @param endsAfter Only include tracks ending after this date
+   * @throws {UserNotFoundError} The display name could not be resolved
+   * @throws {EpicgamesAPIError}
+   */
+  public async getRankedProgress(user: string, endsAfter?: Date): Promise<RankedProgress[]> {
+    const accountId = await this.user.resolveId(user);
+    return this.http.epicgamesRequest<RankedProgress[]>({
+      method: 'GET',
+      url: `${Endpoints.RANKED}/trackprogress/${encodeURIComponent(accountId)}`,
+      params: { endsAfter: endsAfter?.toISOString() },
+    }, AuthSessionStoreKey.Fortnite);
+  }
 
   public async getBRStats(user: string, startTime?: number, endTime?: number): Promise<Stats>;
 

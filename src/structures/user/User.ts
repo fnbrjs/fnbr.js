@@ -90,6 +90,15 @@ class User extends Base {
   }
 
   /**
+   * Fetches this user's ranked progress across modes and seasons.
+   * @param endsAfter Only include tracks ending after this date
+   * @throws {EpicgamesAPIError}
+   */
+  public async getRankedProgress(endsAfter?: Date) {
+    return this.client.getRankedProgress(this.id, endsAfter);
+  }
+
+  /**
    * Fetches battle royale v2 stats for this user
    * @throws {UserNotFoundError} The user wasn't found
    * @throws {StatsPrivacyError} The user set their stats to private

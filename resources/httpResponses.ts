@@ -54,6 +54,7 @@ export interface TournamentsResponse {
   events: TournamentData[];
   templates: TournamentWindowTemplateData[];
   resolvedWindowLocations?: Record<string, string[]>;
+  scoreLocationScoringRuleSets?: Record<string, string>;
   leaderboardDefs?: LeaderboardDef[];
   scoringRuleSets?: Record<string, TournamentWindowTemplateScoringRule[]>;
   payoutTables?: Record<string, TournamentWindowTemplatePayoutTable[]>;
@@ -96,6 +97,7 @@ export interface TournamentWindowResolvedData {
 export interface TournamentWindowMetadata {
   VisualRound: number;
   hideScoreLocationsIndexes?: number[];
+  defaultLeaderboardByRank?: Record<string, string>;
   RoundType: string;
   ThresholdToAdvanceDivision: number;
   divisionRank: number;

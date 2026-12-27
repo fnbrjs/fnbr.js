@@ -117,7 +117,7 @@ class TournamentManager extends Base {
         const key = `${t.gameId}:${t.eventId}:${w.eventWindowId}`;
         const resolvedLocations = tournaments.resolvedWindowLocations?.[key] ?? [];
 
-        const resolvedDataForWindow: TournamentWindowResolvedData[] = w.scoreLocations.map((scoreLocation) => {
+        const resolvedDataForWindow: TournamentWindowResolvedData[] = w.scoreLocations.map((scoreLocation, index) => {
           const { leaderboardDefId } = scoreLocation;
           let leaderboardDef: LeaderboardDef | undefined;
           let payoutTable: TournamentWindowTemplatePayoutTable[] | undefined;
@@ -138,10 +138,14 @@ class TournamentManager extends Base {
             }
           }
 
+          // Ranked windows use a separate resolved rule set for each score location.
+          const ruleSetId = tournaments.scoreLocationScoringRuleSets?.[resolvedLocations[index]]
+            ?? leaderboardDef?.scoringRuleSetId?.replace('${round}', w.round.toString());
+
           return {
             locations: resolvedLocations,
             leaderboardDef,
-            scoringRules: leaderboardDef && tournaments.scoringRuleSets?.[leaderboardDef.scoringRuleSetId],
+            scoringRules: ruleSetId ? tournaments.scoringRuleSets?.[ruleSetId] : undefined,
             payoutTableId,
             payoutTable,
           };
@@ -202,7 +206,7 @@ class TournamentManager extends Base {
         const key = `${t.gameId}:${t.eventId}:${w.eventWindowId}`;
         const resolvedLocations = tournaments.resolvedWindowLocations?.[key] ?? [];
 
-        const resolvedDataForWindow: TournamentWindowResolvedData[] = w.scoreLocations.map((scoreLocation) => {
+        const resolvedDataForWindow: TournamentWindowResolvedData[] = w.scoreLocations.map((scoreLocation, index) => {
           const { leaderboardDefId } = scoreLocation;
           let leaderboardDef: LeaderboardDef | undefined;
           let payoutTable: TournamentWindowTemplatePayoutTable[] | undefined;
@@ -223,10 +227,14 @@ class TournamentManager extends Base {
             }
           }
 
+          // Ranked windows use a separate resolved rule set for each score location.
+          const ruleSetId = tournaments.scoreLocationScoringRuleSets?.[resolvedLocations[index]]
+            ?? leaderboardDef?.scoringRuleSetId?.replace('${round}', w.round.toString());
+
           return {
             locations: resolvedLocations,
             leaderboardDef,
-            scoringRules: leaderboardDef && tournaments.scoringRuleSets?.[leaderboardDef.scoringRuleSetId],
+            scoringRules: ruleSetId ? tournaments.scoringRuleSets?.[ruleSetId] : undefined,
             payoutTableId,
             payoutTable,
           };

@@ -1,5 +1,52 @@
 # Changelog
 
+## 5.2.0
+
+### Additions
+* Ranked
+  * Added `Client#getRankedTracks()` to list current and past ranked tracks, optionally filtered by ranking type or end date
+  * Added `Client#getActiveRankedTracks()` to list tracks active now or at a given date
+  * Added `Client#getRankedProgress()` and `User#getRankedProgress()` to fetch a player's current and highest divisions, promotion progress and leaderboard position across modes and seasons
+  * Added the `RankedTrack` and `RankedProgress` types. Use `trackguid` to match a player's progress to a track's season dates
+
+## 5.1.1
+
+### Fixes
+* Tournaments
+  * Fixed `TournamentManager#get()` and `TournamentManager#getData()` returning missing or incorrect scoring rules for individual ranks and rounds
+
+## 5.1.0
+
+### Additions
+* Creative
+  * Added `Client#getCreativeIslands()` to look up multiple island codes at once, skipping unavailable islands
+* Client Methods
+  * Added `Client#getFortniteVersion()` to fetch the current Fortnite build and `Client#invalidateFortniteVersion()` to clear the automatically detected version
+* Client Config
+  * Added `ClientOptions#fortniteVersion` to pin a specific build. By default, the client detects the build automatically and caches it for an hour
+* Tournaments
+  * Added scoring rules for each leaderboard in `TournamentWindow#leaderboardDefs`
+
+### Changes
+* Creative
+  * **(Breaking)** `Client#getCreativeDiscoveryPanels()` now accepts a `CreativeDiscoveryOptions` object for the surface, region, language and platform and returns a Discover V2 surface with pagination markers
+  * Use `Client#getCreativeIslands()` to fetch island details for the codes returned by Discover
+* Tournaments
+  * `TournamentWindow#scoringRules` now uses the main leaderboard's scoring rules when available and falls back to the tournament window template
+
+## 5.0.3
+
+### Additions
+* Party
+  * Added `PartyMember#eosRevision`, `PartyMember#eosConnections` and `PartyMember#updateEOSData()` to track each member's EOS connections
+  * Added `ClientPartyMember#sendEOSPatch()` and `EOSPartyManager#patchMember()` to update EOS party member data
+* Chatting
+  * Added `ChatManager#getSigningIdentity()` to access the client's registered message signing identity
+
+### Fixes
+* Party
+  * Fixed party members losing EOS connection data when the Fortnite lobby refreshes
+
 ## 5.0.2
 
 ### Fixes

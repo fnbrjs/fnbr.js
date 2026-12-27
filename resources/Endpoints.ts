@@ -34,6 +34,9 @@ export default Object.freeze({
   EOS_PARTY_INTERNAL: 'https://api.epicgames.dev/epic/party/internal/v2',
   EOS_USERS: 'https://api.epicgames.dev/auth/v1/users',
 
+  // FORTNITE
+  FORTNITE_VERSION: 'https://fngw-mcp-gc-livefn.ol.epicgames.com/fortnite/api/version',
+
   // BATTLE ROYALE
   BR_STATS_V2: 'https://statsproxy-public-service-live.ol.epicgames.com/statsproxy/api/statsv2',
   BR_SERVER_STATUS: 'https://lightswitch-public-service-prod06.ol.epicgames.com/lightswitch/api/service/bulk/status?serviceId=Fortnite',
@@ -57,7 +60,8 @@ export default Object.freeze({
 
   // CREATIVE
   CREATIVE_ISLAND_LOOKUP: 'https://links-public-service-live.ol.epicgames.com/links/api/fn/mnemonic',
-  CREATIVE_DISCOVERY: 'https://fn-service-discovery-live-public.ogs.live.on.epicgames.com/api/v1/discovery/surface',
+  CREATIVE_DISCOVERY_ACCESS: 'https://fngw-mcp-gc-livefn.ol.epicgames.com/fortnite/api/discovery/accessToken',
+  CREATIVE_DISCOVERY: 'https://fn-service-discovery-live-public.ogs.live.on.epicgames.com/api/v2/discovery/surface',
 
   // SAVE THE WORLD
   STW_WORLD_INFO: 'https://fngw-mcp-gc-livefn.ol.epicgames.com/fortnite/api/game/v2/world/info',

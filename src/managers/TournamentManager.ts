@@ -141,6 +141,7 @@ class TournamentManager extends Base {
           return {
             locations: resolvedLocations,
             leaderboardDef,
+            scoringRules: leaderboardDef && tournaments.scoringRuleSets?.[leaderboardDef.scoringRuleSetId],
             payoutTableId,
             payoutTable,
           };
@@ -225,6 +226,7 @@ class TournamentManager extends Base {
           return {
             locations: resolvedLocations,
             leaderboardDef,
+            scoringRules: leaderboardDef && tournaments.scoringRuleSets?.[leaderboardDef.scoringRuleSetId],
             payoutTableId,
             payoutTable,
           };

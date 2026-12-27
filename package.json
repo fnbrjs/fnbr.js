@@ -1,6 +1,6 @@
 {
   "name": "fnbr",
-  "version": "5.1.1",
+  "version": "5.2.0",
   "description": "A library to interact with Epic Games' Fortnite HTTP and XMPP services",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
